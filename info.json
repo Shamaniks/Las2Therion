@@ -1,0 +1,7 @@
+{
+  "type": "Standard",
+  "name": "Las2Therion",
+  "description": "LAS-to-Therion export. This build only runs a Python self-test.",
+  "authors": [ { "name": "Shamaniks" } ],
+  "maintainers": [ { "name": "Shamaniks" } ]
+}
