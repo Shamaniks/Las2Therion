@@ -13,3 +13,19 @@ def run() -> str:
         f"Python {platform.python_version()} (prefix: {sys.prefix})\n"
         f"NumPy {np.__version__} ({np.__file__})"
     )
+
+
+def check_environment() -> str:
+    """Fail early, with advice, if a dependency is missing from the Runtime's environment."""
+    for name in ("numpy", "scipy.spatial"):
+        try:
+            __import__(name)
+        except ImportError as error:
+            package = name.split(".")[0]
+            raise RuntimeError(
+                f"{package} is not available to Python Runtime (prefix: {sys.prefix}): {error}. "
+                f"Install {package} into that environment and restart CloudCompare."
+            ) from error
+    import scipy
+
+    return f"NumPy {np.__version__}, SciPy {scipy.__version__}"
