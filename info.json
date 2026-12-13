@@ -1,7 +1,7 @@
 {
   "type": "Standard",
   "name": "Las2Therion",
-  "description": "LAS-to-Therion export. This build only runs a Python self-test.",
+  "description": "Creates a Therion survey from a measurement point cloud and its trajectory.",
   "authors": [ { "name": "Shamaniks" } ],
   "maintainers": [ { "name": "Shamaniks" } ]
 }

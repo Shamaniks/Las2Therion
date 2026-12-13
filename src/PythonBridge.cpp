@@ -4,6 +4,8 @@
 
 #include "PythonBridge.h"
 
+#include <memory>
+
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -84,6 +86,16 @@ std::string takeError()
     return joined.p ? text(joined.p) : text(v.p);
 }
 
+// str() of the pending exception, without a traceback.
+std::string takeMessage()
+{
+    PyObject *type = nullptr, *value = nullptr, *trace = nullptr;
+    PyErr_Fetch(&type, &value, &trace);
+    PyErr_NormalizeException(&type, &value, &trace);
+    Ref t(type), v(value), tb(trace);
+    return text(v.p);
+}
+
 bool addToSysPath(const std::string &dir)
 {
     PyObject *path = PySys_GetObject("path"); // borrowed
@@ -93,55 +105,161 @@ bool addToSysPath(const std::string &dir)
     const int present = PySequence_Contains(path, entry.p);
     return present == 1 || (present == 0 && PyList_Append(path, entry.p) == 0);
 }
+// Returns a new reference, or nullptr with a Python exception set.
+PyObject *importModule(const std::string &packageDir, const char *name)
+{
+    return addToSysPath(packageDir) ? PyImport_ImportModule(name) : nullptr;
+}
+
+// Appends the str() result of module.function() to the report.
+bool callForText(const std::string &packageDir, const char *function, PythonBridge::Report &report)
+{
+    Ref module(importModule(packageDir, "las2therion.selftest"));
+    Ref result(module.p ? PyObject_CallMethod(module.p, function, nullptr) : nullptr);
+    if (!result.p)
+    {
+        report.error = takeError();
+        return false;
+    }
+    report.lines.push_back(text(result.p));
+    return true;
+}
+
+using Progress = std::function<bool(const std::string &, int, int)>;
+constexpr const char *ProgressCapsule = "las2therion.progress";
+
+PyObject *callProgress(PyObject *self, PyObject *args)
+{
+    const char *stage = nullptr;
+    int done = 0, total = 0;
+    if (!PyArg_ParseTuple(args, "sii", &stage, &done, &total))
+        return nullptr;
+    auto *progress = static_cast<Progress *>(PyCapsule_GetPointer(self, ProgressCapsule));
+    if (!progress)
+        return nullptr;
+    return PyBool_FromLong(!*progress || (*progress)(stage, done, total) ? 1 : 0);
+}
+
+PyMethodDef ProgressMethod = {"progress", callProgress, METH_VARARGS, nullptr};
+
+PyObject *view(const std::vector<double> &values)
+{
+    return PyMemoryView_FromMemory(
+        reinterpret_cast<char *>(const_cast<double *>(values.data())),
+        static_cast<Py_ssize_t>(values.size() * sizeof(double)), PyBUF_READ);
+}
 } // namespace
+
+bool PythonBridge::interpreterReady(std::string &error)
+{
+    if (!Py_IsInitialized())
+    {
+        error = "Python is not initialized. Check that Python Runtime is installed and loaded.";
+        return false;
+    }
+    const std::string compiled =
+        std::to_string(PY_MAJOR_VERSION) + "." + std::to_string(PY_MINOR_VERSION) + ".";
+    const std::string loaded = Py_GetVersion();
+    if (loaded.compare(0, compiled.size(), compiled) != 0)
+    {
+        error = "Python version mismatch. Loaded interpreter: " + loaded;
+        return false;
+    }
+    return true;
+}
+
+bool PythonBridge::callerHoldsGil()
+{
+    return Py_IsInitialized() && PyGILState_Check() == 1;
+}
+
+PythonBridge::GilYield::GilYield() : m_state(PyEval_SaveThread()) {}
+
+PythonBridge::GilYield::~GilYield()
+{
+    PyEval_RestoreThread(static_cast<PyThreadState *>(m_state));
+}
 
 PythonBridge::Report PythonBridge::runSelfTest(const std::string &packageDir)
 {
     Report report;
-    const std::string runtimeVersion = Py_GetVersion();
     report.lines.push_back("Python library in use: " + loadedPythonLibrary());
     report.lines.push_back(std::string("Plugin compiled against Python ") + PY_VERSION);
-
-    if (!Py_IsInitialized())
-    {
-        report.error = "Python is not initialized. Check that Python Runtime is installed and loaded.";
+    if (!interpreterReady(report.error))
         return report;
-    }
-    const std::string compiled =
-        std::to_string(PY_MAJOR_VERSION) + "." + std::to_string(PY_MINOR_VERSION) + ".";
-    if (runtimeVersion.compare(0, compiled.size(), compiled) != 0)
-    {
-        report.error = "Python version mismatch. Loaded interpreter: " + runtimeVersion;
-        return report;
-    }
 
     const bool heldOnEntry = PyGILState_Check() == 1;
     report.lines.push_back(std::string("GIL held by the calling thread on entry: ")
                            + (heldOnEntry ? "yes" : "no"));
     {
         Gil gil;
-        report.lines.push_back(std::string("GIL held after PyGILState_Ensure: ")
-                               + (PyGILState_Check() == 1 ? "yes" : "no"));
-
-        if (!addToSysPath(packageDir))
-        {
-            report.error = takeError();
-        }
-        else
-        {
-            Ref module(PyImport_ImportModule("las2therion.selftest"));
-            Ref result(module.p ? PyObject_CallMethod(module.p, "run", nullptr) : nullptr);
-            if (!result.p)
-                report.error = takeError();
-            else
-            {
-                report.lines.push_back(text(result.p));
-                report.ok = true;
-            }
-        }
-    } // every Ref above is destroyed before the GIL is released
-
+        report.ok = callForText(packageDir, "run", report)
+                    && callForText(packageDir, "check_environment", report);
+    } // every Ref is destroyed before the GIL is released
     report.lines.push_back(std::string("GIL state restored: ")
                            + ((PyGILState_Check() == 1) == heldOnEntry ? "yes" : "no"));
     return report;
+}
+
+PythonBridge::Report PythonBridge::checkEnvironment(const std::string &packageDir)
+{
+    Report report;
+    if (!interpreterReady(report.error))
+        return report;
+
+    Gil gil;
+    if (callForText(packageDir, "check_environment", report))
+    {
+        Ref bridge(importModule(packageDir, "las2therion.bridge"));
+        if (bridge.p)
+            report.ok = true;
+        else
+            report.error = takeError();
+    }
+    return report;
+}
+
+PythonBridge::ExportResult PythonBridge::runExport(const ExportRequest &request)
+{
+    ExportResult result;
+    if (!interpreterReady(result.error))
+        return result;
+
+    Gil gil;
+    Ref bridge(importModule(request.packageDir, "las2therion.bridge"));
+    Ref api(bridge.p ? PyImport_ImportModule("las2therion.api") : nullptr);
+    Ref cancelled(api.p ? PyObject_GetAttrString(api.p, "Cancelled") : nullptr);
+    Ref inputError(cancelled.p ? PyObject_GetAttrString(api.p, "Las2TherionError") : nullptr);
+    Progress progress = request.progress;
+    Ref capsule(inputError.p ? PyCapsule_New(&progress, ProgressCapsule, nullptr) : nullptr);
+    Ref callback(capsule.p ? PyCFunction_New(&ProgressMethod, capsule.p) : nullptr);
+    Ref cloudXyz(callback.p ? view(*request.cloudXyz) : nullptr);
+    Ref cloudTime(cloudXyz.p ? view(*request.cloudTime) : nullptr);
+    Ref trackXyz(cloudTime.p ? view(*request.trackXyz) : nullptr);
+    Ref trackTime(trackXyz.p ? view(*request.trackTime) : nullptr);
+    Ref stats(trackTime.p
+                  ? PyObject_CallMethod(bridge.p, "run", "OOOOdssO",
+                                        cloudXyz.p, cloudTime.p, trackXyz.p, trackTime.p,
+                                        request.stepMeters, request.surveyName.c_str(),
+                                        request.outputPath.c_str(), callback.p)
+                  : nullptr);
+    if (stats.p)
+    {
+        result.statsJson = text(stats.p);
+        result.ok = true;
+    }
+    else if (cancelled.p && PyErr_ExceptionMatches(cancelled.p))
+    {
+        PyErr_Clear();
+        result.cancelled = true;
+    }
+    else if ((inputError.p && PyErr_ExceptionMatches(inputError.p)) || PyErr_ExceptionMatches(PyExc_OSError))
+    {
+        result.error = takeMessage();
+    }
+    else
+    {
+        result.error = takeError();
+    }
+    return result;
 }

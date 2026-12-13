@@ -15,8 +15,14 @@ if(PLUGIN_LAS2THERION)
   AddPlugin(NAME ${PROJECT_NAME})
 
   target_sources(${PROJECT_NAME} PRIVATE
+    include/CloudData.h
+    include/ExportDialog.h
+    include/ExportJob.h
     include/Las2TherionPlugin.h
     include/PythonBridge.h
+    src/CloudData.cpp
+    src/ExportDialog.cpp
+    src/ExportJob.cpp
     src/Las2TherionPlugin.cpp
     src/PythonBridge.cpp)
   target_include_directories(${PROJECT_NAME} PRIVATE include ${LAS2THERION_PYTHON_INCLUDE_DIR})

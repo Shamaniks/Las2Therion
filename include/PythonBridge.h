@@ -1,10 +1,11 @@
 #pragma once
 
+#include <functional>
 #include <string>
 #include <vector>
 
 // Calls into the interpreter that Python Runtime has already started.
-// This code never initializes or finalizes Python.
+// This code never initializes or finalizes Python, and uses no Qt.
 namespace PythonBridge
 {
 struct Report
@@ -14,6 +15,51 @@ struct Report
     std::string error;              // message or Python traceback when !ok
 };
 
-// packageDir: UTF-8 path of the folder containing las2therion/.
+// Arrays are borrowed for the duration of runExport() and passed without copying.
+struct ExportRequest
+{
+    std::string packageDir; // UTF-8, folder containing las2therion/
+    const std::vector<double> *cloudXyz = nullptr;  // x, y, z per point, metres
+    const std::vector<double> *cloudTime = nullptr; // GPS Time, nanoseconds
+    const std::vector<double> *trackXyz = nullptr;
+    const std::vector<double> *trackTime = nullptr;
+    double stepMeters = 0;
+    std::string surveyName;
+    std::string outputPath; // UTF-8
+    // Called on the calling thread with the GIL held. total == 0: not measurable.
+    // Return false to cancel.
+    std::function<bool(const std::string &stage, int done, int total)> progress;
+};
+
+struct ExportResult
+{
+    bool ok = false;
+    bool cancelled = false;
+    std::string statsJson;
+    std::string error;
+};
+
+// Is there an interpreter of the version this plugin was compiled for?
+bool interpreterReady(std::string &error);
+// Runtime keeps the GIL on the GUI thread; false means it is busy elsewhere.
+bool callerHoldsGil();
+
 Report runSelfTest(const std::string &packageDir);
+// Imports the package and its dependencies. Call on the GUI thread first.
+Report checkEnvironment(const std::string &packageDir);
+// May be called from a worker thread while a GilYield is active.
+ExportResult runExport(const ExportRequest &request);
+
+// Releases the GIL held by the current thread for the lifetime of the object.
+class GilYield
+{
+public:
+    GilYield();
+    ~GilYield();
+    GilYield(const GilYield &) = delete;
+    GilYield &operator=(const GilYield &) = delete;
+
+private:
+    void *m_state;
+};
 } // namespace PythonBridge

@@ -14,7 +14,9 @@ public:
     QList<QAction *> getActions() override;
 
 private:
+    void openExportDialog();
     void runSelfTest();
 
+    QAction *m_export = nullptr;
     QAction *m_selfTest = nullptr;
 };

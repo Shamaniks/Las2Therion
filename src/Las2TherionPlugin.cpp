@@ -1,7 +1,10 @@
 #include "Las2TherionPlugin.h"
+#include "ExportDialog.h"
+#include "ExportJob.h"
 #include "PythonBridge.h"
 
 #include <QAction>
+#include <QMainWindow>
 
 Las2TherionPlugin::Las2TherionPlugin(QObject *parent)
     : QObject(parent)
@@ -11,13 +14,24 @@ Las2TherionPlugin::Las2TherionPlugin(QObject *parent)
 
 QList<QAction *> Las2TherionPlugin::getActions()
 {
-    if (!m_selfTest)
+    if (!m_export)
     {
+        m_export = new QAction("Las2Therion: export survey...", this);
+        m_export->setToolTip("Create a Therion survey from a point cloud and its trajectory");
+        connect(m_export, &QAction::triggered, this, &Las2TherionPlugin::openExportDialog);
         m_selfTest = new QAction("Las2Therion: Python self-test", this);
         m_selfTest->setToolTip("Check the connection to Python Runtime");
         connect(m_selfTest, &QAction::triggered, this, &Las2TherionPlugin::runSelfTest);
     }
-    return {m_selfTest};
+    return {m_export, m_selfTest};
+}
+
+void Las2TherionPlugin::openExportDialog()
+{
+    if (!m_app)
+        return;
+    ExportDialog dialog(*m_app, m_app->getMainWindow());
+    dialog.exec();
 }
 
 void Las2TherionPlugin::runSelfTest()
@@ -25,12 +39,7 @@ void Las2TherionPlugin::runSelfTest()
     if (!m_app)
         return;
 
-    QString dir = qEnvironmentVariable("LAS2THERION_PYTHON_DIR");
-    if (dir.isEmpty())
-        dir = QString::fromUtf8(LAS2THERION_DEFAULT_PYTHON_DIR);
-
-    const PythonBridge::Report report = PythonBridge::runSelfTest(dir.toStdString());
-
+    const PythonBridge::Report report = PythonBridge::runSelfTest(pythonPackageDir().toStdString());
     for (const std::string &line : report.lines)
         m_app->dispToConsole("[Las2Therion] " + QString::fromStdString(line));
 
