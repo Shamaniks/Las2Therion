@@ -13,6 +13,8 @@ listed in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
   (`python/requirements.txt`).
 
 ## Build
+For a distributable library, CI and the ABI rules, see [BUILDING.md](BUILDING.md).
+
 Put this folder at `CloudCompare/plugins/private/Las2Therion` (the name must match), then:
 
     cmake -S <CloudCompare> -B <build> -DPLUGIN_LAS2THERION=ON \
@@ -27,8 +29,9 @@ To run from the build tree without installing:
 
     export CC_PLUGIN_PATH=<build>/plugins/private/Las2Therion
 
-The Python package is loaded from `python/` in the source tree. `LAS2THERION_PYTHON_DIR`
-overrides that location. Restart CloudCompare after editing Python files.
+The build also assembles `<build>/Las2Therion-package/` (library plus `Las2Therion_python/`), which
+can be copied as it is into a plugins folder. The Python package is looked up in this order:
+`LAS2THERION_PYTHON_DIR`, `Las2Therion_python/` next to the library, then `python/` in the source tree. Restart CloudCompare after editing Python files.
 
 ## Use
 1. Load the measurement cloud and the trajectory. Keep **Gps Time** ticked in the LAS dialog.

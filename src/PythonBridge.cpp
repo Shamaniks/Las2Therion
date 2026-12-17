@@ -14,15 +14,15 @@
 
 namespace
 {
-// Path of the shared library that provides the Python symbols we are calling.
-std::string loadedPythonLibrary()
+// Path of the shared library that contains `address`, or "unknown".
+std::string libraryContaining(const void *address)
 {
 #ifdef _WIN32
     HMODULE module = nullptr;
     wchar_t wide[MAX_PATH] = {};
     if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS
                                | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                           reinterpret_cast<LPCWSTR>(&Py_IsInitialized), &module)
+                           static_cast<LPCWSTR>(address), &module)
         && GetModuleFileNameW(module, wide, MAX_PATH))
     {
         char utf8[4 * MAX_PATH] = {};
@@ -31,10 +31,16 @@ std::string loadedPythonLibrary()
     }
 #else
     Dl_info info{};
-    if (dladdr(reinterpret_cast<void *>(&Py_IsInitialized), &info) && info.dli_fname)
+    if (dladdr(const_cast<void *>(address), &info) && info.dli_fname)
         return info.dli_fname;
 #endif
     return "unknown";
+}
+
+// Path of the shared library that provides the Python symbols we are calling.
+std::string loadedPythonLibrary()
+{
+    return libraryContaining(reinterpret_cast<const void *>(&Py_IsInitialized));
 }
 
 // Owns one reference. Must only live while the GIL is held.
@@ -149,6 +155,13 @@ PyObject *view(const std::vector<double> &values)
         static_cast<Py_ssize_t>(values.size() * sizeof(double)), PyBUF_READ);
 }
 } // namespace
+
+std::string PythonBridge::pluginDirectory()
+{
+    const std::string path = libraryContaining(reinterpret_cast<const void *>(&PythonBridge::pluginDirectory));
+    const size_t slash = path.find_last_of("/\\");
+    return path == "unknown" || slash == std::string::npos ? std::string() : path.substr(0, slash);
+}
 
 bool PythonBridge::interpreterReady(std::string &error)
 {

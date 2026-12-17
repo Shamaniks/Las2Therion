@@ -1,0 +1,140 @@
+# Builds the Las2Therion plugin against an official CloudCompare tag.
+# NOT yet run on GitHub: first run on a branch with workflow_dispatch and check the logs.
+name: Build plugin
+
+on:
+  workflow_dispatch:
+    inputs:
+      cloudcompare_ref:
+        description: "CloudCompare tag or commit to build against (must be the one you run it in)"
+        default: "v2.14.0"
+      python_version:
+        description: "Python major.minor of the Python Runtime you will run it with"
+        default: "3.13"
+      qt_version:
+        description: "Windows: Qt 6 version (v2.14.0's pixi.lock pins 6.9.3)"
+        default: "6.9.3"
+  push:
+    tags: ["v*"]
+
+env:
+  CC_REF: ${{ inputs.cloudcompare_ref || 'v2.14.0' }}
+  PY_VERSION: ${{ inputs.python_version || '3.13' }}
+  QT_VERSION: ${{ inputs.qt_version || '6.9.3' }}
+
+jobs:
+  linux:
+    name: Linux x86_64
+    # Qt 6.4 on this image: a plugin built with an older Qt loads in a newer one, not the reverse.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: CloudCompare/CloudCompare
+          ref: ${{ env.CC_REF }}
+          submodules: recursive
+          path: CloudCompare
+      - uses: actions/checkout@v5
+        with:
+          path: CloudCompare/plugins/private/Las2Therion
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PY_VERSION }}
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y cmake ninja-build qt6-base-dev qt6-svg-dev qt6-tools-dev \
+            qt6-tools-dev-tools libglu1-mesa-dev
+          python -m pip install numpy scipy pytest
+      - name: Python tests
+        working-directory: CloudCompare/plugins/private/Las2Therion
+        run: PYTHONPATH=python python -m pytest -q tests
+      - name: Configure
+        run: |
+          cmake -S CloudCompare -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DOPTION_BUILD_CCVIEWER=OFF -DPLUGIN_LAS2THERION=ON \
+            -DLAS2THERION_PYTHON_VERSION="$PY_VERSION" -DPython_ROOT_DIR="$pythonLocation" \
+            -DPython_FIND_STRATEGY=LOCATION
+      - name: Build
+        run: cmake --build build --target Las2Therion --parallel
+      - name: Check what the library links to
+        run: |
+          ldd build/Las2Therion-package/libLas2Therion.so | grep -E "python|Qt6Core|not found" || true
+      - name: Package
+        run: |
+          name="Las2Therion-linux-x86_64-cc${CC_REF}-py${PY_VERSION}"
+          mv build/Las2Therion-package "$name"
+          zip -r "$name.zip" "$name"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Las2Therion-linux-x86_64-py${{ env.PY_VERSION }}
+          path: "*.zip"
+          if-no-files-found: error
+
+  windows:
+    name: Windows x86_64
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: CloudCompare/CloudCompare
+          ref: ${{ env.CC_REF }}
+          submodules: recursive
+          path: CloudCompare
+      - uses: actions/checkout@v5
+        with:
+          path: CloudCompare/plugins/private/Las2Therion
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PY_VERSION }}
+      - name: Install Qt (conda-forge, same source as CloudCompare's own CI)
+        uses: conda-incubator/setup-miniconda@v3
+        with:
+          activate-environment: las2therion
+          channels: conda-forge
+          channel-priority: strict
+          auto-activate: false
+          miniforge-version: latest
+      - name: Install dependencies
+        shell: pwsh
+        run: conda install -n las2therion -y "qt6-main==$env:QT_VERSION" ninja
+      - name: Configure MSVC console
+        uses: ilammy/msvc-dev-cmd@v1
+      - name: Configure
+        shell: pwsh
+        run: |
+          $prefix = "$env:CONDA_PREFIX"
+          if (-not $prefix) { $prefix = "$env:CONDA\envs\las2therion" }
+          cmake -S CloudCompare -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
+            "-DCMAKE_PREFIX_PATH=$prefix/Library" `
+            -DOPTION_BUILD_CCVIEWER=OFF -DPLUGIN_LAS2THERION=ON `
+            "-DLAS2THERION_PYTHON_VERSION=$env:PY_VERSION" "-DPython_ROOT_DIR=$env:pythonLocation" `
+            -DPython_FIND_STRATEGY=LOCATION -DPython_FIND_REGISTRY=NEVER
+      - name: Build
+        run: cmake --build build --target Las2Therion --parallel
+      - name: Package
+        shell: pwsh
+        run: |
+          $name = "Las2Therion-windows-x86_64-cc$env:CC_REF-py$env:PY_VERSION"
+          Rename-Item build/Las2Therion-package $name
+          Compress-Archive -Path $name -DestinationPath "$name.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Las2Therion-windows-x86_64-py${{ env.PY_VERSION }}
+          path: "*.zip"
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.zip

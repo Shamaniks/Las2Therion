@@ -11,6 +11,7 @@
 #include <QDialog>
 #include <QElapsedTimer>
 #include <QEventLoop>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -232,8 +233,15 @@ bool run(ccMainAppInterface &app,
 
 QString pythonPackageDir()
 {
+    // 1. explicit override, 2. next to the plugin library (installed layout), 3. source tree
     const QString overridden = qEnvironmentVariable("LAS2THERION_PYTHON_DIR");
-    return overridden.isEmpty() ? QString::fromUtf8(LAS2THERION_DEFAULT_PYTHON_DIR) : overridden;
+    if (!overridden.isEmpty())
+        return overridden;
+
+    const QString beside = QString::fromStdString(PythonBridge::pluginDirectory()) + "/Las2Therion_python";
+    if (QFileInfo::exists(beside + "/las2therion/__init__.py"))
+        return beside;
+    return QString::fromUtf8(LAS2THERION_DEFAULT_PYTHON_DIR);
 }
 
 bool runExportJob(ccMainAppInterface &app,

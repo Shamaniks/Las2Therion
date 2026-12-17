@@ -39,6 +39,9 @@ struct ExportResult
     std::string error;
 };
 
+// Folder of the shared library that contains this code (UTF-8), or empty.
+std::string pluginDirectory();
+
 // Is there an interpreter of the version this plugin was compiled for?
 bool interpreterReady(std::string &error);
 // Runtime keeps the GIL on the GUI thread; false means it is busy elsewhere.

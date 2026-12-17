@@ -39,6 +39,7 @@ void Las2TherionPlugin::runSelfTest()
     if (!m_app)
         return;
 
+    m_app->dispToConsole("[Las2Therion] Python package folder: " + pythonPackageDir());
     const PythonBridge::Report report = PythonBridge::runSelfTest(pythonPackageDir().toStdString());
     for (const std::string &line : report.lines)
         m_app->dispToConsole("[Las2Therion] " + QString::fromStdString(line));
