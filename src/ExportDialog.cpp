@@ -1,4 +1,5 @@
 #include "ExportDialog.h"
+#include "CloudData.h"
 #include "ExportJob.h"
 
 #include <ccHObject.h>
@@ -8,7 +9,6 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDir>
-#include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
@@ -19,7 +19,6 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSettings>
-#include <QSpinBox>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -28,6 +27,8 @@
 namespace
 {
 constexpr const char *SettingsGroup = "Las2Therion";
+// Every trajectory point becomes a station, and the work grows with points x stations.
+constexpr unsigned LargeTrajectory = 5000;
 
 // Distance between the two bounding boxes in global coordinates (0 if they touch).
 double boundingBoxGap(ccPointCloud &a, ccPointCloud &b)
@@ -55,28 +56,6 @@ ExportDialog::ExportDialog(ccMainAppInterface &app, QWidget *parent)
     m_cloud = new QComboBox(this);
     m_trajectory = new QComboBox(this);
 
-    m_sampling = new QComboBox(this);
-    m_sampling->addItem("Spatial (minimum distance)", static_cast<int>(CloudData::Sampling::Spatial));
-    m_sampling->addItem("Octree level", static_cast<int>(CloudData::Sampling::Octree));
-    m_sampling->addItem("None", static_cast<int>(CloudData::Sampling::None));
-
-    m_minDistance = new QDoubleSpinBox(this);
-    m_minDistance->setDecimals(3);
-    m_minDistance->setRange(0.001, 1000.0);
-    m_minDistance->setSuffix(" m");
-
-    m_level = new QSpinBox(this);
-    m_level->setRange(1, 21);
-    m_levelSize = new QLabel(this);
-    auto *levelRow = new QHBoxLayout;
-    levelRow->addWidget(m_level);
-    levelRow->addWidget(m_levelSize, 1);
-
-    m_step = new QDoubleSpinBox(this);
-    m_step->setDecimals(2);
-    m_step->setRange(0.01, 10000.0);
-    m_step->setSuffix(" m");
-
     m_name = new QLineEdit(this);
     m_path = new QLineEdit(this);
     auto *browse = new QPushButton("Browse...", this);
@@ -87,10 +66,6 @@ ExportDialog::ExportDialog(ccMainAppInterface &app, QWidget *parent)
     auto *form = new QFormLayout;
     form->addRow("Measurement cloud", m_cloud);
     form->addRow("Trajectory", m_trajectory);
-    form->addRow("Subsampling", m_sampling);
-    form->addRow("Minimum distance", m_minDistance);
-    form->addRow("Octree level", levelRow);
-    form->addRow("Station step", m_step);
     form->addRow("Survey name", m_name);
     form->addRow("Output file", pathRow);
 
@@ -107,10 +82,6 @@ ExportDialog::ExportDialog(ccMainAppInterface &app, QWidget *parent)
 
     QSettings settings;
     settings.beginGroup(SettingsGroup);
-    m_sampling->setCurrentIndex(settings.value("sampling", 0).toInt());
-    m_minDistance->setValue(settings.value("minDistance", 0.41).toDouble());
-    m_level->setValue(settings.value("octreeLevel", 7).toInt());
-    m_step->setValue(settings.value("step", 5.0).toDouble());
     m_name->setText(settings.value("surveyName", "survey").toString());
     m_path->setText(settings.value("outputPath").toString());
 
@@ -127,11 +98,10 @@ ExportDialog::ExportDialog(ccMainAppInterface &app, QWidget *parent)
             path += ".th";
         m_path->setText(path);
     });
-    for (QComboBox *combo : {m_cloud, m_trajectory, m_sampling})
+    for (QComboBox *combo : {m_cloud, m_trajectory})
         connect(combo, qOverload<int>(&QComboBox::currentIndexChanged), this, [this] { validate(); });
     for (QLineEdit *edit : {m_name, m_path})
         connect(edit, &QLineEdit::textChanged, this, [this] { validate(); });
-    connect(m_level, qOverload<int>(&QSpinBox::valueChanged), this, [this] { validate(); });
     connect(m_execute, &QPushButton::clicked, this, [this] { execute(); });
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     validate();
@@ -185,20 +155,8 @@ ccPointCloud *ExportDialog::selected(const QComboBox *combo) const
 
 void ExportDialog::validate()
 {
-    const auto mode = static_cast<CloudData::Sampling>(m_sampling->currentData().toInt());
-    m_minDistance->setEnabled(mode == CloudData::Sampling::Spatial);
-    m_level->setEnabled(mode == CloudData::Sampling::Octree);
-
     ccPointCloud *cloud = selected(m_cloud);
     ccPointCloud *track = selected(m_trajectory);
-
-    m_levelSize->clear();
-    if (cloud && mode == CloudData::Sampling::Octree)
-    {
-        const CCVector3 size = cloud->getOwnBB().getDiagVec();
-        const double largest = std::max({size.x, size.y, size.z}) / cloud->getGlobalScale();
-        m_levelSize->setText(QString("cells of about %1 m").arg(largest / (1 << m_level->value()), 0, 'g', 3));
-    }
 
     static const QRegularExpression name("^[A-Za-z0-9_][A-Za-z0-9_.\\-]*$");
     QString problem;
@@ -236,10 +194,6 @@ void ExportDialog::execute()
     ExportSettings request;
     request.cloud = selected(m_cloud);
     request.trajectory = selected(m_trajectory);
-    request.sampling.mode = static_cast<CloudData::Sampling>(m_sampling->currentData().toInt());
-    request.sampling.minDistance = m_minDistance->value();
-    request.sampling.octreeLevel = m_level->value();
-    request.stepMeters = m_step->value();
     request.surveyName = m_name->text();
     request.outputPath = m_path->text();
 
@@ -250,6 +204,14 @@ void ExportDialog::execute()
                                          "coordinate systems. Continue anyway?").arg(gap, 0, 'f', 0))
                != QMessageBox::Yes)
         return;
+    if (request.trajectory->size() > LargeTrajectory
+        && QMessageBox::question(this, "Las2Therion",
+                                 QString("The trajectory has %1 points and each one becomes a station. "
+                                         "That is slow and gives a very large survey. Reduce it in "
+                                         "CloudCompare first (Edit > Subsample). Continue anyway?")
+                                     .arg(request.trajectory->size()))
+               != QMessageBox::Yes)
+        return;
     if (QFileInfo::exists(request.outputPath)
         && QMessageBox::question(this, "Las2Therion",
                                  QFileInfo(request.outputPath).fileName() + " exists. Replace it?")
@@ -258,10 +220,6 @@ void ExportDialog::execute()
 
     QSettings settings;
     settings.beginGroup(SettingsGroup);
-    settings.setValue("sampling", m_sampling->currentIndex());
-    settings.setValue("minDistance", m_minDistance->value());
-    settings.setValue("octreeLevel", m_level->value());
-    settings.setValue("step", m_step->value());
     settings.setValue("surveyName", m_name->text());
     settings.setValue("outputPath", m_path->text());
 

@@ -34,30 +34,30 @@ can be copied as it is into a plugins folder. The Python package is looked up in
 `LAS2THERION_PYTHON_DIR`, `Las2Therion_python/` next to the library, then `python/` in the source tree. Restart CloudCompare after editing Python files.
 
 ## Use
-1. Load the measurement cloud and the trajectory. Keep **Gps Time** ticked in the LAS dialog.
+1. In CloudCompare, load the measurement cloud and the trajectory (keep **Gps Time** ticked in the
+   LAS dialog) and do all preprocessing there, for example **Edit > Subsample** on both. Las2Therion
+   uses the points exactly as they are: it does not subsample, voxelize or thin anything.
    If CloudCompare offers a global shift, accept it.
 2. **Plugins > Las2Therion > export survey** (also on the toolbar).
-3. Check the two selectors. If exactly two clouds are selected or loaded, the larger is
-   preselected as the measurement cloud.
-4. Set the options and the output file, then press **Execute**.
+3. Choose the measurement cloud and the trajectory. If exactly two clouds are selected or loaded,
+   the larger is preselected as the measurement cloud.
+4. Enter the survey name and the output file, then press **Execute**.
 
-| Option | Default | Meaning |
-|---|---|---|
-| Subsampling | Spatial | Applied to the measurement cloud only; the loaded cloud is not modified |
-| Minimum distance | 0.41 m | Spatial mode |
-| Octree level | 7 | Octree mode: one point per cell, the one nearest the cell centre |
-| Station step | 5 m | Straight-line distance between pseudostations |
-| Survey name | `survey` | Latin letters, digits, `_ - .`; dots become `_` |
+**Every trajectory point becomes a station**, in stored order, and consecutive points form the
+legs. A trajectory with thousands of points gives a huge survey and a slow run (the dialog asks
+for confirmation above 5,000 points), so reduce it in CloudCompare first.
 
-The last values used are remembered. An existing octree is reused; otherwise one is computed
-and added to the DB tree.
+| Input | Meaning |
+|---|---|
+| Survey name | Latin letters, digits, `_ - .`; dots become `_` in the file |
+| Output file | Full path of the `.th` file; the last values are remembered |
 
 ## Architecture
 
-    ExportDialog -> ExportJob -> CloudData     (GUI thread: octree, subsampling, extraction)
+    ExportDialog -> ExportJob -> CloudData     (GUI thread: extraction)
                               -> PythonBridge  (worker thread, in Runtime's interpreter)
                                    -> las2therion.bridge -> api.build_survey
-                                        -> stations.py, therion.py -> .th
+                                        -> therion.py -> .th
 
 The plugin never initialises or finalises Python.
 
@@ -65,23 +65,23 @@ The plugin never initialises or finalises Python.
 
 | Item | C++ to Python | Notes |
 |---|---|---|
-| Measurement XYZ | `double[3N]`, metres | global coordinates (`toGlobal3d`), after subsampling |
+| Measurement XYZ | `double[3N]`, metres | global coordinates (`toGlobal3d`), as loaded |
 | Measurement GPS Time | `double[N]` | scalar field value, taken as nanoseconds |
-| Trajectory XYZ | `double[3M]`, metres | global coordinates, never subsampled, in stored order |
+| Trajectory XYZ | `double[3M]`, metres | global coordinates, in stored order; each point is a station |
 | Trajectory GPS Time | `double[M]` | same clock as the cloud |
-| Step distance | `double`, metres | greater than 0 |
 | Survey name | UTF-8 string | |
 | Output path | UTF-8 string | absolute; folders are created |
 
 Arrays are copied once out of CloudCompare's `float32` storage and reach NumPy as read-only
 views without a second copy. They are valid only during the call. Python returns statistics
-as JSON; intensity is not used.
+as JSON. Coordinates are CloudCompare's global coordinates, so the LAS scale and offset are never
+applied again; each entity's own global shift is added back so the two stay in one frame.
 
 Array-level API, usable without CloudCompare:
 
     from las2therion.api import build_survey
     stats = build_survey(cloud_xyz, cloud_time_ns, track_xyz, track_time_ns,
-                         step_meters=5.0, survey_name="cave", output_path="/tmp/cave.th")
+                         survey_name="cave", output_path="/tmp/cave.th")
 
 ## Tests
 

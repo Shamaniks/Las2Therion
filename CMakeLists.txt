@@ -50,6 +50,7 @@ if(PLUGIN_LAS2THERION)
   #   Las2Therion-package/Las2Therion_python/las2therion/*.py
   set(LAS2THERION_PACKAGE_DIR "${CMAKE_BINARY_DIR}/Las2Therion-package")
   add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E remove_directory "${LAS2THERION_PACKAGE_DIR}/Las2Therion_python"
     COMMAND ${CMAKE_COMMAND} -E make_directory "${LAS2THERION_PACKAGE_DIR}/Las2Therion_python"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:${PROJECT_NAME}>" "${LAS2THERION_PACKAGE_DIR}"
     COMMAND ${CMAKE_COMMAND} -E copy_directory

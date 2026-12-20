@@ -23,10 +23,10 @@ Source behaviour refers to heetei-recon `808d75e`. "Sprint 2" marks corrections 
 ## KI-03: Angular sector boundaries
 
 - **Location:** `therion.py:sort_walls`, `cartesian_to_polar`
-- **Behaviour:** Clino of exactly +90 falls outside every sector and is dropped. A tiny negative azimuth can become 360.0, which is also dropped from wall shots and can print as `360.0` on a leg.
+- **Behaviour:** Clino of exactly +90 falls outside every sector and is dropped. A compass value just under 360 (for example 359.97) is printed with one decimal as `360.0`; an azimuth that is exactly 360.0 is dropped from wall shots.
 - **Changed in migration:** No
 - **Reason:** Algorithm behaviour.
-- **Verification:** By reading and a small test.
+- **Verification:** Seen in practice: two wall shots in a survey from CloudCompare-subsampled data printed `360.0`; Therion accepted the file.
 - **Planned sprint:** Sprint 2
 
 ## KI-04: Station with no point inside any sector
@@ -49,8 +49,8 @@ Source behaviour refers to heetei-recon `808d75e`. "Sprint 2" marks corrections 
 
 ## KI-06: Trajectory order is trusted
 
-- **Location:** `stations.py`, `api.py:build_survey`
-- **Behaviour:** Point order is travel order and nothing sorts by time. Backward steps give a warning. A trajectory that ends before it starts is now rejected.
+- **Location:** `api.py:build_survey`, `therion.py`
+- **Behaviour:** Point order is travel order and nothing sorts by time. Backward steps give a warning. Any thinning of the trajectory must keep that order. A trajectory that ends before it starts is now rejected.
 - **Changed in migration:** Validation only
 - **Reason:** The original produced meaningless output in that case.
 - **Verification:** Unit test.
@@ -64,24 +64,6 @@ Source behaviour refers to heetei-recon `808d75e`. "Sprint 2" marks corrections 
 - **Reason:** CloudCompare limitation.
 - **Verification:** Test files: the warning appears (read as ns), yet all legs match and their timestamps already fit `float32` offsets. Not measured on a raw export.
 - **Planned sprint:** Sprint 2
-
-## KI-08: Preprocessing differs from heetei-recon
-
-- **Location:** `CloudData.cpp:subsample`
-- **Behaviour:** CloudCompare spatial (default 0.41 m) or octree subsampling replaces the highest-intensity voxel filter, so wall shots differ.
-- **Changed in migration:** Yes
-- **Reason:** Requested.
-- **Verification:** Test data: 4,353 points and 901 wall shots, against 7,130 and 927 before.
-- **Planned sprint:** -
-
-## KI-09: Station threshold arithmetic
-
-- **Location:** `stations.py`
-- **Behaviour:** Distances are now `float64` metres. heetei-recon multiplied integers by a `float32` scale, so a distance exactly equal to the step could be rejected there and accepted here.
-- **Changed in migration:** Yes (input type)
-- **Reason:** Arrays no longer carry LAS scale.
-- **Verification:** No difference on the test data.
-- **Planned sprint:** -
 
 ## KI-10: No distance limit on assignment
 
@@ -113,7 +95,7 @@ Source behaviour refers to heetei-recon `808d75e`. "Sprint 2" marks corrections 
 ## KI-13: Wall-shot loop cost
 
 - **Location:** `therion.py:process_cloud_to_therion`
-- **Behaviour:** One pass over all points per station: time grows with points x stations.
+- **Behaviour:** One pass over all points per station: time grows with points x stations. Every trajectory point is a station, so an unthinned trajectory is very slow (see KI-19).
 - **Changed in migration:** No
 - **Reason:** Performance, not behaviour.
 - **Verification:** About 1 s for 1,002,491 points and 27 stations. Larger clouds untested.
@@ -131,7 +113,7 @@ Source behaviour refers to heetei-recon `808d75e`. "Sprint 2" marks corrections 
 ## KI-15: Added input checks
 
 - **Location:** `api.py`, `ExportDialog.cpp`
-- **Behaviour:** Non-finite coordinates, clouds that do not overlap in time, invalid survey names and fewer than two trajectory points are rejected.
+- **Behaviour:** Non-finite coordinates, clouds that do not overlap in time, invalid survey names and fewer than two trajectory points are rejected. The dialog asks for confirmation above 5,000 trajectory points.
 - **Changed in migration:** Yes
 - **Reason:** Required error handling; valid input is processed as before.
 - **Verification:** Unit tests.
@@ -163,3 +145,16 @@ Source behaviour refers to heetei-recon `808d75e`. "Sprint 2" marks corrections 
 - **Reason:** Dead code.
 - **Verification:** By reading.
 - **Planned sprint:** -
+
+## KI-19: Every trajectory point is a station
+- **Location:** `api.py:build_survey`, `therion.py:process_cloud_to_therion`
+- **Behaviour:** The plugin no longer thins the trajectory (the old `spatial_step_downsampling` step was removed). A 179,080-point trajectory would give 179,080 stations and 179,079 legs.
+- **Changed in migration:** Yes (removal requested).
+- **Reason:** Preprocessing now belongs to CloudCompare.
+- **Verification:** With a trajectory thinned beforehand, the output equals the old pipeline's with the same stations. Not run on an unthinned trajectory.
+- **Planned sprint:** -
+
+## Removed code
+Subsampling and octree handling (`CloudData::subsample`), the station step (`stations.py`,
+`step_meters`), and every related setting, dialog control and dependency were removed.
+Intensity is not used anywhere. The legacy project is unchanged.

@@ -251,9 +251,9 @@ PythonBridge::ExportResult PythonBridge::runExport(const ExportRequest &request)
     Ref trackXyz(cloudTime.p ? view(*request.trackXyz) : nullptr);
     Ref trackTime(trackXyz.p ? view(*request.trackTime) : nullptr);
     Ref stats(trackTime.p
-                  ? PyObject_CallMethod(bridge.p, "run", "OOOOdssO",
+                  ? PyObject_CallMethod(bridge.p, "run", "OOOOssO",
                                         cloudXyz.p, cloudTime.p, trackXyz.p, trackTime.p,
-                                        request.stepMeters, request.surveyName.c_str(),
+                                        request.surveyName.c_str(),
                                         request.outputPath.c_str(), callback.p)
                   : nullptr);
     if (stats.p)

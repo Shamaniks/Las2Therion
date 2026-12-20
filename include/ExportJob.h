@@ -1,17 +1,15 @@
 #pragma once
 
-#include "CloudData.h"
-
 #include <QString>
 
+class ccMainAppInterface;
+class ccPointCloud;
 class QWidget;
 
 struct ExportSettings
 {
     ccPointCloud *cloud = nullptr;
     ccPointCloud *trajectory = nullptr;
-    CloudData::SamplingSettings sampling;
-    double stepMeters = 5.0;
     QString surveyName;
     QString outputPath;
 };

@@ -23,7 +23,6 @@ struct ExportRequest
     const std::vector<double> *cloudTime = nullptr; // GPS Time, nanoseconds
     const std::vector<double> *trackXyz = nullptr;
     const std::vector<double> *trackTime = nullptr;
-    double stepMeters = 0;
     std::string surveyName;
     std::string outputPath; // UTF-8
     // Called on the calling thread with the GIL held. total == 0: not measurable.

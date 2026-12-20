@@ -7,11 +7,9 @@
 class ccMainAppInterface;
 class ccPointCloud;
 class QComboBox;
-class QDoubleSpinBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
-class QSpinBox;
 
 class ExportDialog : public QDialog
 {
@@ -29,11 +27,6 @@ private:
 
     QComboBox *m_cloud = nullptr;
     QComboBox *m_trajectory = nullptr;
-    QComboBox *m_sampling = nullptr;
-    QDoubleSpinBox *m_minDistance = nullptr;
-    QSpinBox *m_level = nullptr;
-    QLabel *m_levelSize = nullptr;
-    QDoubleSpinBox *m_step = nullptr;
     QLineEdit *m_name = nullptr;
     QLineEdit *m_path = nullptr;
     QLabel *m_status = nullptr;

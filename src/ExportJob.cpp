@@ -1,11 +1,9 @@
 #include "ExportJob.h"
+#include "CloudData.h"
 #include "PythonBridge.h"
-
-#include <ReferenceCloud.h>
 
 #include <ccMainAppInterface.h>
 #include <ccPointCloud.h>
-#include <ccProgressDialog.h>
 
 #include <QApplication>
 #include <QDialog>
@@ -85,11 +83,10 @@ void warn(ccMainAppInterface &app, const QString &message)
 
 bool readCloud(ccMainAppInterface &app,
                const ccPointCloud &cloud,
-               const CCCoreLib::ReferenceCloud *selection,
                CloudData::Arrays &out,
                QString &error)
 {
-    if (!CloudData::extract(cloud, selection, out, error))
+    if (!CloudData::extract(cloud, out, error))
         return false;
     // Resolution of CloudCompare's storage, reading GPS Time as nanoseconds.
     const double step = out.timeResolution / 1.0e9;
@@ -136,29 +133,10 @@ bool run(ccMainAppInterface &app,
     QElapsedTimer timer;
     timer.start();
 
-    // Preprocessing (measurement cloud only; the trajectory is never subsampled here).
-    std::unique_ptr<CCCoreLib::ReferenceCloud> selection;
-    if (settings.sampling.mode != CloudData::Sampling::None)
-    {
-        ccProgressDialog progress(true, parent);
-        selection = CloudData::subsample(cloud, settings.sampling, app, progress, error);
-        if (!selection)
-            return false;
-        const QString how = settings.sampling.mode == CloudData::Sampling::Spatial
-                                ? QString("spatial, min. distance %1 m").arg(settings.sampling.minDistance)
-                                : QString("octree level %1").arg(settings.sampling.octreeLevel);
-        log(app, QString("Subsampling (%1): %2 -> %3 points").arg(how).arg(cloud.size()).arg(selection->size()));
-    }
-    else
-    {
-        log(app, QString("No subsampling: %1 points").arg(cloud.size()));
-    }
-
+    // CloudCompare has already done all preprocessing; the data is used as it is.
     CloudData::Arrays measurement, track;
-    if (!readCloud(app, cloud, selection.get(), measurement, error)
-        || !readCloud(app, trajectory, nullptr, track, error))
+    if (!readCloud(app, cloud, measurement, error) || !readCloud(app, trajectory, track, error))
         return false;
-    selection.reset();
 
     // Processing in a worker thread so the window stays responsive.
     JobDialog dialog(parent);
@@ -168,7 +146,6 @@ bool run(ccMainAppInterface &app,
     request.cloudTime = &measurement.time;
     request.trackXyz = &track.xyz;
     request.trackTime = &track.time;
-    request.stepMeters = settings.stepMeters;
     request.surveyName = settings.surveyName.toStdString();
     request.outputPath = settings.outputPath.toStdString();
     request.progress = [&dialog](const std::string &stage, int done, int total) {

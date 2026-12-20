@@ -3,7 +3,6 @@ import re
 
 import numpy as np
 
-from .stations import spatial_step_downsampling
 from .therion import process_cloud_to_therion
 
 SURVEY_NAME_PATTERN = r"[A-Za-z0-9_][A-Za-z0-9_.\-]*"
@@ -40,7 +39,6 @@ def build_survey(
     track_xyz,
     track_time_ns,
     *,
-    step_meters: float,
     survey_name: str,
     output_path: str,
     progress=None,
@@ -49,7 +47,8 @@ def build_survey(
 
     cloud_xyz, track_xyz: (N, 3) metres, in one common coordinate frame.
     cloud_time_ns, track_time_ns: (N,) GPS Time in nanoseconds, same clock.
-    The trajectory must be in travel order.
+    The trajectory must be in travel order; every trajectory point becomes a station,
+    so thin it beforehand if that is wanted.
     progress: optional callable(stage, done, total) -> bool; False cancels.
     """
 
@@ -65,8 +64,6 @@ def build_survey(
     _check_cloud("Measurement cloud", cloud_xyz, cloud_time_ns, 1)
     _check_cloud("Trajectory", track_xyz, track_time_ns, 2)
 
-    if not (np.isfinite(step_meters) and step_meters > 0):
-        raise Las2TherionError("Step distance must be a positive number.")
     if not re.fullmatch(SURVEY_NAME_PATTERN, survey_name):
         raise Las2TherionError(
             "Survey name may contain only Latin letters, digits, '_', '-' and '.', "
@@ -101,14 +98,12 @@ def build_survey(
         cloud_xyz, cloud_t = cloud_xyz[keep], cloud_t[keep]
     after_end = int(np.count_nonzero(cloud_t > t_last))
 
-    report("Generating pseudostations")
     unit = np.ones(3)  # coordinates are already metres
-    indices = spatial_step_downsampling(track_xyz, unit, step_meters)
     survey = process_cloud_to_therion(
         cloud_xyz,
         cloud_t,
-        track_xyz[indices],
-        track_t[indices],
+        track_xyz,
+        track_t,
         unit,
         survey_name,
         progress=report,
@@ -130,11 +125,10 @@ def build_survey(
         "cloud_points": int(len(keep)),
         "cloud_points_before_trajectory": early,
         "cloud_points_after_trajectory": after_end,
-        "trajectory_points": int(len(track_xyz)),
-        "stations": len(indices),
+        "stations": int(len(track_xyz)),
         "legs": len(survey.centerline_records),
         "wall_shots": int(wall_shots),
-        "stations_without_wall_shots": len(indices) - sum(bool(s) for s in survey.wall_records.values()),
+        "stations_without_wall_shots": len(track_xyz) - sum(bool(s) for s in survey.wall_records.values()),
         "max_length_m": float(values[:, 0].max()) if len(values) else 0.0,
         "min_clino": float(values[:, 2].min()) if len(values) else 0.0,
         "max_clino": float(values[:, 2].max()) if len(values) else 0.0,

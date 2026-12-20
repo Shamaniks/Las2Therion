@@ -11,23 +11,25 @@ S = 1_000_000_000.0  # one second in nanoseconds
 
 
 def scene():
-    """Straight 12 m corridor walked along +Y, one second per metre."""
+    """Straight 12 m corridor walked along +Y, one second per metre.
+    The trajectory is already thinned: stations at 0, 5, 10 and 12 m."""
     y = np.arange(0, 12.5, 0.5)
-    track = np.c_[0 * y, y, 0 * y]
+    stations = np.array([0.0, 5.0, 10.0, 12.0])
+    track = np.c_[0 * stations, stations, 0 * stations]
     t = (100 + y) * S
     cloud = np.r_[np.c_[2 + 0 * y, y, 0 * y], np.c_[-3 + 0 * y, y, 1 + 0 * y]]
-    return cloud, np.r_[t, t], track, t
+    return cloud, np.r_[t, t], track, (100 + stations) * S
 
 
 def build(tmp_path, data=None, **changes):
-    args = dict(step_meters=5.0, survey_name="t", output_path=str(tmp_path / "sub" / "t.th"))
+    args = dict(survey_name="t", output_path=str(tmp_path / "sub" / "t.th"))
     args.update(changes)
     return build_survey(*(data or scene()), **args)
 
 
 def test_end_to_end(tmp_path):
     stats = build(tmp_path)
-    assert (stats["stations"], stats["legs"]) == (4, 3)  # 0, 5, 10, 12 m
+    assert (stats["stations"], stats["legs"]) == (4, 3)  # every trajectory point is a station
     assert stats["wall_shots"] > 0 and stats["cloud_points"] == 50
     text = (tmp_path / "sub" / "t.th").read_text("utf-8")
     assert text.startswith("survey t\n") and text.rstrip().endswith("endsurvey")
@@ -47,8 +49,7 @@ def test_points_before_trajectory_are_ignored(tmp_path):
     assert stats["cloud_points_before_trajectory"] == 1 and stats["warnings"]
 
 
-@pytest.mark.parametrize("changes", [{"step_meters": 0}, {"step_meters": float("nan")},
-                                     {"survey_name": "a b"}, {"survey_name": "-a"}, {"output_path": ""}])
+@pytest.mark.parametrize("changes", [{"survey_name": "a b"}, {"survey_name": "-a"}, {"output_path": ""}])
 def test_bad_parameters(tmp_path, changes):
     with pytest.raises(Las2TherionError):
         build(tmp_path, **changes)
