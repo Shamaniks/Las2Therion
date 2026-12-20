@@ -60,15 +60,17 @@ jobs:
       - name: Check what the library links to
         run: |
           ldd build/Las2Therion-package/libLas2Therion.so | grep -E "python|Qt6Core|not found" || true
+      - name: Clean Python cache
+        run: find build/Las2Therion-package -type d -name __pycache__ -prune -exec rm -rf {} +
       - name: Package
         run: |
           name="Las2Therion-linux-x86_64-cc${CC_REF}-py${PY_VERSION}"
           mv build/Las2Therion-package "$name"
-          zip -r "$name.zip" "$name"
+          tar -czf "$name.tar.gz" "$name"
       - uses: actions/upload-artifact@v4
         with:
           name: Las2Therion-linux-x86_64-py${{ inputs.python_version || '3.13' }}
-          path: "*.zip"
+          path: "*.tar.gz"
           if-no-files-found: error
 
   windows:
