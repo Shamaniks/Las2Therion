@@ -119,7 +119,8 @@ jobs:
           Rename-Item -Path "build/Las2Therion-package" -NewName $name
           $package = Join-Path $PWD "build/$name"
           $archive = Join-Path $PWD "$name.zip"
-          Compress-Archive -Path $package -DestinationPath $archive      - uses: actions/upload-artifact@v4
+          Compress-Archive -Path $package -DestinationPath $archive      
+      - uses: actions/upload-artifact@v4
         with:
           name: Las2Therion-windows-x86_64-py${{ inputs.python_version || '3.13' }}
           path: "*.zip"
