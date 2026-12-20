@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: CloudCompare/CloudCompare
-          ref: ${{ env.CC_REF }}
+          ref: ${{ inputs.cloudcompare_ref || 'v2.14.0' }}
           submodules: recursive
           path: CloudCompare
       - uses: actions/checkout@v5
@@ -39,7 +39,7 @@ jobs:
           path: CloudCompare/plugins/private/Las2Therion
       - uses: actions/setup-python@v6
         with:
-          python-version: ${{ env.PY_VERSION }}
+          python-version: ${{ inputs.python_version || '3.13' }}
       - name: Install dependencies
         run: |
           sudo apt-get update -qq
@@ -67,7 +67,7 @@ jobs:
           zip -r "$name.zip" "$name"
       - uses: actions/upload-artifact@v4
         with:
-          name: Las2Therion-linux-x86_64-py${{ env.PY_VERSION }}
+          name: Las2Therion-linux-x86_64-py${{ inputs.python_version || '3.13' }}
           path: "*.zip"
           if-no-files-found: error
 
@@ -78,7 +78,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: CloudCompare/CloudCompare
-          ref: ${{ env.CC_REF }}
+          ref: ${{ inputs.cloudcompare_ref || 'v2.14.0' }}
           submodules: recursive
           path: CloudCompare
       - uses: actions/checkout@v5
@@ -86,7 +86,7 @@ jobs:
           path: CloudCompare/plugins/private/Las2Therion
       - uses: actions/setup-python@v6
         with:
-          python-version: ${{ env.PY_VERSION }}
+          python-version: ${{ inputs.python_version || '3.13' }}
       - name: Install Qt (conda-forge, same source as CloudCompare's own CI)
         uses: conda-incubator/setup-miniconda@v3
         with:
@@ -119,9 +119,9 @@ jobs:
           Rename-Item -Path "build/Las2Therion-package" -NewName $name
           $package = Join-Path $PWD "build/$name"
           $archive = Join-Path $PWD "$name.zip"
-          Compress-Archive -Path $package -DestinationPath $archive
+          Compress-Archive -Path $package -DestinationPath $archive      - uses: actions/upload-artifact@v4
         with:
-          name: Las2Therion-windows-x86_64-py${{ env.PY_VERSION }}
+          name: Las2Therion-windows-x86_64-py${{ inputs.python_version || '3.13' }}
           path: "*.zip"
           if-no-files-found: error
 
