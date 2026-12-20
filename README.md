@@ -44,8 +44,8 @@ can be copied as it is into a plugins folder. The Python package is looked up in
 4. Enter the survey name and the output file, then press **Execute**.
 
 **Every trajectory point becomes a station**, in stored order, and consecutive points form the
-legs. A trajectory with thousands of points gives a huge survey and a slow run (the dialog asks
-for confirmation above 5,000 points), so reduce it in CloudCompare first.
+legs. A trajectory with thousands of points produces a large survey and may take longer to
+process. Reduce it in CloudCompare beforehand if needed.
 
 | Input | Meaning |
 |---|---|

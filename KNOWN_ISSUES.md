@@ -113,7 +113,7 @@ Source behaviour refers to heetei-recon `808d75e`. "Sprint 2" marks corrections 
 ## KI-15: Added input checks
 
 - **Location:** `api.py`, `ExportDialog.cpp`
-- **Behaviour:** Non-finite coordinates, clouds that do not overlap in time, invalid survey names and fewer than two trajectory points are rejected. The dialog asks for confirmation above 5,000 trajectory points.
+- **Behaviour:** Non-finite coordinates, clouds that do not overlap in time, invalid survey names and fewer than two trajectory points are rejected.
 - **Changed in migration:** Yes
 - **Reason:** Required error handling; valid input is processed as before.
 - **Verification:** Unit tests.

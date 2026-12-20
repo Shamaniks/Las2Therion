@@ -27,8 +27,6 @@
 namespace
 {
 constexpr const char *SettingsGroup = "Las2Therion";
-// Every trajectory point becomes a station, and the work grows with points x stations.
-constexpr unsigned LargeTrajectory = 5000;
 
 // Distance between the two bounding boxes in global coordinates (0 if they touch).
 double boundingBoxGap(ccPointCloud &a, ccPointCloud &b)
@@ -202,14 +200,6 @@ void ExportDialog::execute()
         && QMessageBox::question(this, "Las2Therion",
                                  QString("The two entities are at least %1 m apart. They may use different "
                                          "coordinate systems. Continue anyway?").arg(gap, 0, 'f', 0))
-               != QMessageBox::Yes)
-        return;
-    if (request.trajectory->size() > LargeTrajectory
-        && QMessageBox::question(this, "Las2Therion",
-                                 QString("The trajectory has %1 points and each one becomes a station. "
-                                         "That is slow and gives a very large survey. Reduce it in "
-                                         "CloudCompare first (Edit > Subsample). Continue anyway?")
-                                     .arg(request.trajectory->size()))
                != QMessageBox::Yes)
         return;
     if (QFileInfo::exists(request.outputPath)
