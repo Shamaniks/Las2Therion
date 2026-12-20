@@ -116,9 +116,10 @@ jobs:
         shell: pwsh
         run: |
           $name = "Las2Therion-windows-x86_64-cc$env:CC_REF-py$env:PY_VERSION"
-          $package = Join-Path $PWD $name
           Rename-Item -Path "build/Las2Therion-package" -NewName $name
-          Compress-Archive -Path $package -DestinationPath "$package.zip"      - uses: actions/upload-artifact@v4
+          $package = Join-Path $PWD "build/$name"
+          $archive = Join-Path $PWD "$name.zip"
+          Compress-Archive -Path $package -DestinationPath $archive
         with:
           name: Las2Therion-windows-x86_64-py${{ env.PY_VERSION }}
           path: "*.zip"
