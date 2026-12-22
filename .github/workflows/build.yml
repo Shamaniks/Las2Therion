@@ -1,144 +1,247 @@
-# Builds the Las2Therion plugin against an official CloudCompare tag.
-# NOT yet run on GitHub: first run on a branch with workflow_dispatch and check the logs.
-name: Build plugin
+# Las2Therion for Windows x86_64 and CloudCompare v2.14.0.
+#
+# Follows CloudCompare's own CI at v2.14.0: MSVC, conda-forge Qt, CMake 4.1, Ninja 1.13,
+# Release. Its pixi.lock pins Qt 6.9.3 and Python 3.12; this workflow deliberately targets
+# Qt 6.8.3 and Python 3.13, so it cannot use that lock file.
+name: Build Windows plugin
 
 on:
   workflow_dispatch:
     inputs:
-      cloudcompare_ref:
-        description: "CloudCompare tag or commit to build against (must be the one you run it in)"
-        default: "v2.14.0"
       python_version:
-        description: "Python major.minor of the Python Runtime you will run it with"
-        default: "3.13"
-      qt_version:
-        description: "Windows: Qt 6 version (v2.14.0's pixi.lock pins 6.9.3)"
-        default: "6.9.3"
+        description: "Python of the host: must match python3XY.dll in the CloudCompare folder"
+        default: "3.13.15"
   push:
     tags: ["v*"]
 
+permissions:
+  contents: read
+
 env:
-  CC_REF: ${{ inputs.cloudcompare_ref || 'v2.14.0' }}
-  PY_VERSION: ${{ inputs.python_version || '3.13' }}
-  QT_VERSION: ${{ inputs.qt_version || '6.9.3' }}
+  CC_TAG: v2.14.0
+  CC_COMMIT: 4b9cb56394d1e9c9e70d14689dae1bf65f2c653d
+  QT_VERSION: "6.8.3"
+  PYTHON_VERSION: ${{ inputs.python_version || '3.13.15' }}
 
 jobs:
-  linux:
-    name: Linux x86_64
-    # Qt 6.4 on this image: a plugin built with an older Qt loads in a newer one, not the reverse.
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          repository: CloudCompare/CloudCompare
-          ref: ${{ inputs.cloudcompare_ref || 'v2.14.0' }}
-          submodules: recursive
-          path: CloudCompare
-      - uses: actions/checkout@v5
-        with:
-          path: CloudCompare/plugins/private/Las2Therion
-      - uses: actions/setup-python@v6
-        with:
-          python-version: ${{ inputs.python_version || '3.13' }}
-      - name: Install dependencies
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y cmake ninja-build qt6-base-dev qt6-svg-dev qt6-tools-dev \
-            qt6-tools-dev-tools libglu1-mesa-dev
-          python -m pip install numpy scipy pytest
-      - name: Python tests
-        working-directory: CloudCompare/plugins/private/Las2Therion
-        run: PYTHONPATH=python python -m pytest -q tests
-      - name: Configure
-        run: |
-          cmake -S CloudCompare -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DOPTION_BUILD_CCVIEWER=OFF -DPLUGIN_LAS2THERION=ON \
-            -DLAS2THERION_PYTHON_VERSION="$PY_VERSION" -DPython_ROOT_DIR="$pythonLocation" \
-            -DPython_FIND_STRATEGY=LOCATION
-      - name: Build
-        run: cmake --build build --target Las2Therion --parallel
-      - name: Check what the library links to
-        run: |
-          ldd build/Las2Therion-package/libLas2Therion.so | grep -E "python|Qt6Core|not found" || true
-      - name: Clean Python cache
-        run: find build/Las2Therion-package -type d -name __pycache__ -prune -exec rm -rf {} +
-      - name: Package
-        run: |
-          name="Las2Therion-linux-x86_64-cc${CC_REF}-py${PY_VERSION}"
-          mv build/Las2Therion-package "$name"
-          tar -czf "$name.tar.gz" "$name"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Las2Therion-linux-x86_64-py${{ inputs.python_version || '3.13' }}
-          path: "*.tar.gz"
-          if-no-files-found: error
-
   windows:
     name: Windows x86_64
-    runs-on: windows-latest
+    runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v5
+      - name: Check out CloudCompare
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           repository: CloudCompare/CloudCompare
-          ref: ${{ inputs.cloudcompare_ref || 'v2.14.0' }}
+          ref: ${{ env.CC_TAG }}
           submodules: recursive
           path: CloudCompare
-      - uses: actions/checkout@v5
+
+      - name: Check out Las2Therion
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          # The folder name must match Las2Therion.qrc
           path: CloudCompare/plugins/private/Las2Therion
-      - uses: actions/setup-python@v6
-        with:
-          python-version: ${{ inputs.python_version || '3.13' }}
-      - name: Install Qt (conda-forge, same source as CloudCompare's own CI)
-        uses: conda-incubator/setup-miniconda@v3
-        with:
-          activate-environment: las2therion
-          channels: conda-forge
-          channel-priority: strict
-          auto-activate: false
-          miniforge-version: latest
-      - name: Install dependencies
+
+      - name: Verify CloudCompare commit
         shell: pwsh
-        run: conda install -n las2therion -y "qt6-main==$env:QT_VERSION" ninja
+        run: |
+          $head = git -C CloudCompare rev-parse HEAD
+          if ($head -ne $env:CC_COMMIT) { throw "$env:CC_TAG is $head, expected $env:CC_COMMIT" }
+
+      # Before the conda step, so Visual Studio's own CMake does not shadow the pinned one
       - name: Configure MSVC console
-        uses: ilammy/msvc-dev-cmd@v1
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
+        with:
+          arch: x64
+
+      - name: Set up Python
+        id: python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          architecture: x64
+
+      - name: Set up conda
+        uses: conda-incubator/setup-miniconda@be893c923ea9cf1cf7cd510fbdde27c7e18cbdcb # v4.1.0
+        with:
+          miniforge-version: latest
+          # nothing is activated, so conda cannot shadow the python selected above
+          activate-environment: ""
+          auto-activate: false
+
+      - name: Install Qt and build tools
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $deps = "$env:RUNNER_TEMP\deps"
+          & "$env:CONDA\condabin\conda.bat" create -y -p $deps --override-channels -c conda-forge `
+            "qt6-main==$env:QT_VERSION" cmake==4.1.3 ninja==1.13.2
+          "CONDA_PREFIX=$deps" >> $env:GITHUB_ENV
+          "QT_ROOT_DIR=$deps\Library" >> $env:GITHUB_ENV
+          "$deps\Library\bin" >> $env:GITHUB_PATH
+
+      - name: Install test dependencies
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m pip install numpy==2.2.6 scipy==1.15.3 pytest==8.3.5
+          cmake --version
+          ninja --version
+
+      - name: Python tests
+        shell: pwsh
+        working-directory: CloudCompare/plugins/private/Las2Therion
+        env:
+          PYTHONPATH: python
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python -m pytest -q -p no:cacheprovider tests
+
       - name: Configure
         shell: pwsh
+        env:
+          CC: cl.exe
+          CXX: cl.exe
         run: |
-          $prefix = "$env:CONDA_PREFIX"
-          if (-not $prefix) { $prefix = "$env:CONDA\envs\las2therion" }
-          cmake -S CloudCompare -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
-            "-DCMAKE_PREFIX_PATH=$prefix/Library" `
-            -DOPTION_BUILD_CCVIEWER=OFF -DPLUGIN_LAS2THERION=ON `
-            "-DLAS2THERION_PYTHON_VERSION=$env:PY_VERSION" "-DPython_ROOT_DIR=$env:pythonLocation" `
-            -DPython_FIND_STRATEGY=LOCATION -DPython_FIND_REGISTRY=NEVER
+          $py = ("${{ steps.python.outputs.python-path }}" | Split-Path).Replace('\', '/')
+          $qt = $env:QT_ROOT_DIR.Replace('\', '/')
+          $tag = (python -c "import sys; print('%d%d' % sys.version_info[:2])")
+          cmake -S CloudCompare -B build -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            "-DCMAKE_PREFIX_PATH=$qt" `
+            -DBUILD_SHARED_LIBS=OFF `
+            -DCCCORELIB_USE_TBB=OFF `
+            -DOPTION_DEPLOY_QT_CONDA=ON `
+            -DOPTION_BUILD_CCVIEWER=OFF `
+            -DPLUGIN_IO_QCORE=OFF `
+            -DPLUGIN_LAS2THERION=ON `
+            "-DLAS2THERION_PYTHON_INCLUDE_DIR=$py/include" `
+            "-DLAS2THERION_PYTHON_LIBRARY=$py/libs/python$tag.lib"
+
       - name: Build
         run: cmake --build build --target Las2Therion --parallel
-      - name: Package
+
+      - name: Assemble package
         shell: pwsh
         run: |
-          $name = "Las2Therion-windows-x86_64-cc$env:CC_REF-py$env:PY_VERSION"
-          Rename-Item -Path "build/Las2Therion-package" -NewName $name
-          $package = Join-Path $PWD "build/$name"
-          $archive = Join-Path $PWD "$name.zip"
-          Compress-Archive -Path $package -DestinationPath $archive      
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Las2Therion-windows-x86_64-py${{ inputs.python_version || '3.13' }}
-          path: "*.zip"
-          if-no-files-found: error
+          $tag = (python -c "import sys; print('%d%d' % sys.version_info[:2])")
+          $name = "Las2Therion-windows-x86_64-cc$env:CC_TAG-py$tag"
+          $root = "package/$name"
+          $src = "CloudCompare/plugins/private/Las2Therion"
 
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [linux, windows]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v5
+          $dll = "build/Las2Therion-package/Las2Therion.dll"
+          if (-not (Test-Path $dll)) { throw "Missing $dll" }
+
+          New-Item -ItemType Directory -Force $root | Out-Null
+          Copy-Item build/Las2Therion-package/* $root -Recurse
+          New-Item -ItemType Directory -Force "$root/plugins" | Out-Null
+
+          # Move only CloudCompare plugin binaries and Python package into plugins/
+          Move-Item "$root/Las2Therion.dll" "$root/plugins/"
+          Move-Item "$root/Las2Therion_python" "$root/plugins/"
+          Get-ChildItem $root -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
+          Copy-Item "$src/LICENSE" $root
+
+          @'
+          """Loads the plugin DLL outside CloudCompare to check that all its imports resolve.
+
+          usage: python verify_load.py <Las2Therion.dll> <folder with host DLLs> [more folders]
+          """
+          import ctypes
+          import os
+          import sys
+
+          if len(sys.argv) < 3:
+              sys.exit(__doc__)
+          folders = [os.add_dll_directory(os.path.abspath(d)) for d in sys.argv[2:]]
+          try:
+              ctypes.WinDLL(os.path.abspath(sys.argv[1]))
+          except OSError as error:
+              sys.exit(f"LOAD FAILED: {error}")
+          print("Load OK: every imported DLL and symbol was resolved")
+          '@ | Set-Content "$root/verify_load.py" -Encoding utf8
+
+          @"
+          Las2Therion for CloudCompare $env:CC_TAG (Windows x86_64, Python $tag)
+
+          Needs: CloudCompare installed with 'Python plugin support', and python$tag.dll in the
+          CloudCompare folder.
+
+          1. Check the load (PowerShell, from this folder, any 64-bit Python 3.8+):
+             python verify_load.py plugins\Las2Therion.dll "C:\Program Files\CloudCompare"
+          2. Close CloudCompare. Copy the CONTENTS of 'plugins' into
+             C:\Program Files\CloudCompare\plugins
+          3. CloudCompare's bundled Python is managed by uv and may refuse 'pip install'.
+             Create an environment that sees its packages, and add this package's requirements to it (from this folder):
+             & "C:\Program Files\CloudCompare\plugins\Python\python.exe" -m venv --system-site-packages C:\cc-python
+             C:\cc-python\Scripts\python.exe -m pip install -r requirements.txt
+             Then select C:\cc-python in the Python plugin's settings and restart CloudCompare.
+          4. Run Plugins > Las2Therion: Python self-test.
+          "@ | Set-Content "$root/INSTALL.txt" -Encoding utf8
+
+          "PACKAGE_NAME=$name" >> $env:GITHUB_ENV
+
+      - name: Inspect DLL
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $root = "package/$env:PACKAGE_NAME"
+          $dll = "$root/plugins/Las2Therion.dll"
+          $pytag = (python -c "import sys; print('%d%d' % sys.version_info[:2])")
+
+          if (-not (dumpbin /headers $dll | Select-String "8664 machine \(x64\)")) { throw "Not an x64 DLL" }
+
+          $exports = dumpbin /exports $dll
+          foreach ($symbol in "qt_plugin_instance", "qt_plugin_query_metadata") {
+            if (-not ($exports | Select-String $symbol)) { throw "Not a Qt plugin: $symbol is missing" }
+          }
+
+          $deps = dumpbin /dependents $dll |
+            ForEach-Object { if ($_ -match '^\s+(\S+\.dll)\s*$') { $Matches[1] } }
+          $deps
+
+          foreach ($required in "Qt6Core.dll", "Qt6Widgets.dll", "QCC_DB_LIB.dll", "python$pytag.dll") {
+            if ($deps -notcontains $required) { throw "Expected import not found: $required" }
+          }
+          $bad = $deps | Where-Object {
+            $_ -match '_conda\.dll$|^Qt6\w+d\.dll$|^(msvcp|vcruntime|vcomp)140d|^ucrtbased|_d\.dll$'
+          }
+          if ($bad) { throw "Debug or conda DLLs imported: $bad" }
+
+          # Everything else must come from the host, the MSVC runtime or Windows.
+          $built = (Get-ChildItem build -Recurse -Filter *.dll).Name
+          $unknown = $deps | Where-Object {
+            $built -notcontains $_ -and
+            $_ -notmatch '^Qt6\w+\.dll$|^api-ms-|^(msvcp|vcruntime|vcomp)140' -and
+            $_ -ne "python$pytag.dll" -and
+            -not (Test-Path "$env:SystemRoot\System32\$_")
+          }
+          if ($unknown) { throw "Dependencies the host may not provide: $unknown" }
+
+          # Catches unresolved imports against this build. It does NOT prove that the
+          # installed CloudCompare exports the same symbols: run it again on the target.
+          $folders = @("$env:QT_ROOT_DIR\bin") +
+            (Get-ChildItem build -Recurse -Filter *.dll | ForEach-Object DirectoryName | Sort-Object -Unique)
+          python "$root/verify_load.py" $dll @folders
+
+          $cl = (Get-Command cl.exe).FileVersionInfo.FileVersion
+          @(
+            "Las2Therion commit: $env:GITHUB_SHA"
+            "CloudCompare: $env:CC_TAG ($env:CC_COMMIT), "
+            "Qt: $env:QT_VERSION (conda-forge)"
+            "Python: $(python --version)"
+            "cl.exe: $cl (VCToolsVersion $env:VCToolsVersion)"
+            "SHA256: $((Get-FileHash $dll).Hash)"
+            ""
+            "Imported DLLs:"
+            $deps
+            ""
+            "Conda packages used for the build:"
+            & "$env:CONDA\condabin\conda.bat" list -p $env:CONDA_PREFIX
+          ) | Set-Content "$root/BUILDINFO.txt" -Encoding utf8
+
+      - name: Upload package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          path: dist
-          merge-multiple: true
-      - uses: softprops/action-gh-release@v2
-        with:
-          files: dist/*.zip
+          name: ${{ env.PACKAGE_NAME }}
+          path: package/
+          if-no-files-found: error
