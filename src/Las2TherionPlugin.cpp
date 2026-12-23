@@ -2,6 +2,7 @@
 #include "ExportDialog.h"
 #include "ExportJob.h"
 #include "PythonBridge.h"
+#include "SetupDialog.h"
 
 #include <QAction>
 #include <QMainWindow>
@@ -22,8 +23,11 @@ QList<QAction *> Las2TherionPlugin::getActions()
         m_selfTest = new QAction("Las2Therion: Python self-test", this);
         m_selfTest->setToolTip("Check the connection to Python Runtime");
         connect(m_selfTest, &QAction::triggered, this, &Las2TherionPlugin::runSelfTest);
+        m_setup = new QAction("Las2Therion: Setup Python Environment...", this);
+        m_setup->setToolTip("Install what Las2Therion needs to run, without using the command line");
+        connect(m_setup, &QAction::triggered, this, &Las2TherionPlugin::openSetupDialog);
     }
-    return {m_export, m_selfTest};
+    return {m_export, m_selfTest, m_setup};
 }
 
 void Las2TherionPlugin::openExportDialog()
@@ -31,7 +35,21 @@ void Las2TherionPlugin::openExportDialog()
     if (!m_app)
         return;
     ExportDialog dialog(*m_app, m_app->getMainWindow());
-    dialog.exec();
+    if (dialog.exec() == ExportDialog::SetupRequested)
+        openSetupDialog();
+}
+
+// Not modal: CloudCompare stays usable while the setup runs.
+void Las2TherionPlugin::openSetupDialog()
+{
+    if (!m_app)
+        return;
+    if (!m_setupDialog)
+        m_setupDialog = new SetupDialog(pythonPackageDir(), m_app->getMainWindow());
+    m_setupDialog->show();
+    m_setupDialog->raise();
+    m_setupDialog->activateWindow();
+    m_setupDialog->refresh();
 }
 
 void Las2TherionPlugin::runSelfTest()

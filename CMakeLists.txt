@@ -34,11 +34,13 @@ if(PLUGIN_LAS2THERION)
     include/ExportJob.h
     include/Las2TherionPlugin.h
     include/PythonBridge.h
+    include/SetupDialog.h
     src/CloudData.cpp
     src/ExportDialog.cpp
     src/ExportJob.cpp
     src/Las2TherionPlugin.cpp
-    src/PythonBridge.cpp)
+    src/PythonBridge.cpp
+    src/SetupDialog.cpp)
   target_include_directories(${PROJECT_NAME} PRIVATE include ${LAS2THERION_PYTHON_INCLUDE_DIR})
   target_link_libraries(${PROJECT_NAME} ${LAS2THERION_PYTHON_LIBRARY} ${CMAKE_DL_LIBS})
   # Last resort when the package is not next to the plugin (see pythonPackageDir()).
@@ -48,6 +50,8 @@ if(PLUGIN_LAS2THERION)
   # A folder that can be copied as it is into CloudCompare's plugins folder:
   #   Las2Therion-package/<plugin library>
   #   Las2Therion-package/Las2Therion_python/las2therion/*.py
+  #   Las2Therion-package/Las2Therion_python/{setup.bat,setup_env.ps1,...}
+  #   Las2Therion-package/{setup.bat,requirements.txt}
   set(LAS2THERION_PACKAGE_DIR "${CMAKE_BINARY_DIR}/Las2Therion-package")
 add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E remove_directory "${LAS2THERION_PACKAGE_DIR}/Las2Therion_python"
@@ -59,5 +63,15 @@ add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/python/requirements.txt"
             "${LAS2THERION_PACKAGE_DIR}/requirements.txt"
+    # The setup button needs these next to the Python package in the installed plugin.
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/python/requirements.txt"
+            "${CMAKE_CURRENT_SOURCE_DIR}/python/setup.bat"
+            "${CMAKE_CURRENT_SOURCE_DIR}/python/setup_env.ps1"
+            "${CMAKE_CURRENT_SOURCE_DIR}/python/setup_probe.py"
+            "${LAS2THERION_PACKAGE_DIR}/Las2Therion_python"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/python/setup.bat"
+            "${LAS2THERION_PACKAGE_DIR}/setup.bat"
 )
 endif()

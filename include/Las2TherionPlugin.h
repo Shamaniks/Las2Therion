@@ -2,6 +2,10 @@
 
 #include "ccStdPluginInterface.h"
 
+#include <QPointer>
+
+class SetupDialog;
+
 class Las2TherionPlugin : public QObject, public ccStdPluginInterface
 {
     Q_OBJECT
@@ -16,7 +20,10 @@ public:
 private:
     void openExportDialog();
     void runSelfTest();
+    void openSetupDialog();
 
     QAction *m_export = nullptr;
     QAction *m_selfTest = nullptr;
+    QAction *m_setup = nullptr;
+    QPointer<SetupDialog> m_setupDialog; // owned by the main window
 };

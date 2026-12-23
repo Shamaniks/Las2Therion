@@ -96,6 +96,16 @@ jobs:
           PYTHONDONTWRITEBYTECODE: "1"
         run: python -m pytest -q -p no:cacheprovider tests
 
+      # Windows PowerShell 5.1 on purpose: it is what the plugin starts.
+      - name: Setup script tests
+        if: startsWith(env.PYTHON_VERSION, '3.13.')
+        shell: powershell
+        working-directory: CloudCompare/plugins/private/Las2Therion
+        run: |
+          .\tests\test_install.ps1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\tests\test_setup.ps1
+
       - name: Configure
         shell: pwsh
         env:
@@ -140,6 +150,14 @@ jobs:
           Move-Item "$root/Las2Therion_python" "$root/plugins/"
           Get-ChildItem $root -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
           Copy-Item "$src/LICENSE" $root
+          foreach ($file in "setup.bat", "requirements.txt", "plugins/Las2Therion.dll",
+                            "plugins/Las2Therion_python/las2therion/__init__.py",
+                            "plugins/Las2Therion_python/requirements.txt",
+                            "plugins/Las2Therion_python/setup.bat",
+                            "plugins/Las2Therion_python/setup_env.ps1",
+                            "plugins/Las2Therion_python/setup_probe.py") {
+            if (-not (Test-Path "$root/$file")) { throw "Missing from the package: $file" }
+          }
 
           @'
           """Loads the plugin DLL outside CloudCompare to check that all its imports resolve.
@@ -176,6 +194,10 @@ jobs:
              C:\cc-python\Scripts\python.exe -m pip install -r requirements.txt
              Then select C:\cc-python in the Python plugin's settings and restart CloudCompare.
           4. Run Plugins > Las2Therion: Python self-test.
+
+          Optional: Plugins > Las2Therion: Setup Python Environment (or setup.bat) installs Python 3.13
+          if needed and creates %LOCALAPPDATA%\Las2Therion\.venv. CloudCompare's Python plugin does not
+          use that environment yet, so it does not replace step 3.
           "@ | Set-Content "$root/INSTALL.txt" -Encoding utf8
 
           "PACKAGE_NAME=$name" >> $env:GITHUB_ENV

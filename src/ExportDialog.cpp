@@ -72,6 +72,8 @@ ExportDialog::ExportDialog(ccMainAppInterface &app, QWidget *parent)
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
     m_execute = buttons->addButton("Execute", QDialogButtonBox::AcceptRole);
+    auto *setup = buttons->addButton("Setup Python Environment", QDialogButtonBox::ResetRole);
+    setup->setAutoDefault(false);
 
     auto *layout = new QVBoxLayout(this);
     layout->addLayout(form);
@@ -101,6 +103,7 @@ ExportDialog::ExportDialog(ccMainAppInterface &app, QWidget *parent)
     for (QLineEdit *edit : {m_name, m_path})
         connect(edit, &QLineEdit::textChanged, this, [this] { validate(); });
     connect(m_execute, &QPushButton::clicked, this, [this] { execute(); });
+    connect(setup, &QPushButton::clicked, this, [this] { done(SetupRequested); });
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     validate();
 }

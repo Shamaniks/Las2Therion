@@ -12,6 +12,15 @@ listed in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 - Python 3.13 with NumPy and SciPy in the environment Python Runtime uses
   (`python/requirements.txt`).
 
+## Python environment (Windows)
+**Plugins > Las2Therion: Setup Python Environment** (or `setup.bat` from the package) reuses a 64-bit
+Python 3.13 or, after asking, installs 3.13.17 from python.org for the current user. It then creates
+`%LOCALAPPDATA%\Las2Therion\.venv` and installs `requirements.txt`. No administrator rights are needed.
+The log is `%LOCALAPPDATA%\Las2Therion\setup.log`. Python Runtime does **not** use this environment
+yet (KI-20).
+
+`setup.bat` options: `-Check` (report only), `-Yes` (install Python without asking), `-Root <folder>`.
+
 ## Build
 For a distributable library, CI and the ABI rules, see [BUILDING.md](BUILDING.md).
 
@@ -86,6 +95,8 @@ Array-level API, usable without CloudCompare:
 ## Tests
 
     PYTHONPATH=python python -m pytest tests
+    powershell -ExecutionPolicy Bypass -File tests\test_setup.ps1    # setup script; needs Python 3.13
+    powershell -ExecutionPolicy Bypass -File tests\test_install.ps1  # install logic, with a mock installer
 
 `tests/bridge_harness.cpp` checks the interpreter/GIL handling without CloudCompare.
 To check a result: `therion` with a `thconfig` containing `source <file>.th` and

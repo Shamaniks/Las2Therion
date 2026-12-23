@@ -14,6 +14,9 @@ class QPushButton;
 class ExportDialog : public QDialog
 {
 public:
+    // exec() result when the user asks for the environment setup window.
+    static constexpr int SetupRequested = 2;
+
     ExportDialog(ccMainAppInterface &app, QWidget *parent);
 
 private:

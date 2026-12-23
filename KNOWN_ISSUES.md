@@ -154,6 +154,30 @@ Source behaviour refers to heetei-recon `808d75e`. "Sprint 2" marks corrections 
 - **Verification:** With a trajectory thinned beforehand, the output equals the old pipeline's with the same stations. Not run on an unthinned trajectory.
 - **Planned sprint:** -
 
+## KI-20: The set-up environment is not used by the plugin
+- **Location:** `setup_env.ps1`, `SetupDialog.cpp`
+- **Behaviour:** `%LOCALAPPDATA%\Las2Therion\.venv` is created, but export and self-test run in Python Runtime's environment as before.
+- **Changed in migration:** Not applicable
+- **Reason:** Connecting the two is a separate task.
+- **Verification:** By reading.
+- **Planned sprint:** Not scheduled
+
+## KI-21: Automatic installation is pinned to Python 3.13.17
+- **Location:** `setup_env.ps1`
+- **Behaviour:** 3.13.17 is the last 3.13 with a Windows installer. Later security releases are source only and are not installed. An existing 3.13.x of any patch level is reused.
+- **Changed in migration:** Not applicable
+- **Reason:** Only official python.org installers are used.
+- **Verification:** python.org release pages.
+- **Planned sprint:** Revisit when the CloudCompare target moves to a newer Python
+
+## KI-22: Cancelling during the Python installation
+- **Location:** `SetupDialog.cpp`, `setup_env.ps1`
+- **Behaviour:** Cancelling or closing stops all setup processes. An installation stopped half way is repaired by the next run (`python-install.pending`). The Windows Installer service is outside the process tree and may finish its current step; the dialog waits for it for a limited time (15 s), then says so and can be closed. Its lock does not identify the owner. A `setup.bat` console closed during the installation can leave the installer running.
+- **Changed in migration:** Not applicable
+- **Reason:** No process may be left working unsupervised.
+- **Verification:** Mock processes; not on real Windows.
+- **Planned sprint:** -
+
 ## Removed code
 Subsampling and octree handling (`CloudData::subsample`), the station step (`stations.py`,
 `step_meters`), and every related setting, dialog control and dependency were removed.
