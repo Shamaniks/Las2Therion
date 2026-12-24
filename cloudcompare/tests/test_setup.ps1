@@ -1,4 +1,4 @@
-# Tests of python/setup_env.ps1. Needs an x64 Python 3.13 on the machine and access
+# Tests of cloudcompare/python/setup_env.ps1. Needs an x64 Python 3.13 on the machine and access
 # to PyPI. Everything is created in a temporary folder whose path contains spaces.
 # It does not install Python.
 $ErrorActionPreference = 'Stop'
@@ -12,6 +12,7 @@ $script:failures = 0
 
 New-Item -ItemType Directory -Force -Path $package | Out-Null
 Copy-Item (Join-Path $PSScriptRoot '../python/*') $package -Recurse -Force
+Copy-Item (Join-Path $PSScriptRoot '../../python/las2therion') $package -Recurse -Force
 
 function Run([string[]]$extra = @()) {
     $arguments = @('-NoProfile', '-NonInteractive')

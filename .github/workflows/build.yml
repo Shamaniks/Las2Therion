@@ -92,9 +92,23 @@ jobs:
         shell: pwsh
         working-directory: CloudCompare/plugins/private/Las2Therion
         env:
-          PYTHONPATH: python
+          PYTHONPATH: python;cloudcompare/python
           PYTHONDONTWRITEBYTECODE: "1"
-        run: python -m pytest -q -p no:cacheprovider tests
+        run: python -m pytest -q -p no:cacheprovider tests cloudcompare/tests
+
+      # What another frontend will do: install the backend and import it normally.
+      - name: Backend install test
+        shell: pwsh
+        working-directory: CloudCompare/plugins/private/Las2Therion
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $venv = "$env:RUNNER_TEMP\backend-venv"
+          Copy-Item python "$env:RUNNER_TEMP\backend-src" -Recurse
+          python -m venv $venv
+          & "$venv\Scripts\python.exe" -m pip install "$env:RUNNER_TEMP\backend-src" pytest==8.3.5
+          & "$venv\Scripts\python.exe" -m pytest -q -p no:cacheprovider tests
 
       # Windows PowerShell 5.1 on purpose: it is what the plugin starts.
       - name: Setup script tests
@@ -102,9 +116,9 @@ jobs:
         shell: powershell
         working-directory: CloudCompare/plugins/private/Las2Therion
         run: |
-          .\tests\test_install.ps1
+          .\cloudcompare\tests\test_install.ps1
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          .\tests\test_setup.ps1
+          .\cloudcompare\tests\test_setup.ps1
 
       - name: Configure
         shell: pwsh
@@ -152,6 +166,9 @@ jobs:
           Copy-Item "$src/LICENSE" $root
           foreach ($file in "setup.bat", "requirements.txt", "plugins/Las2Therion.dll",
                             "plugins/Las2Therion_python/las2therion/__init__.py",
+                            "plugins/Las2Therion_python/las2therion_cloudcompare/__init__.py",
+                            "plugins/Las2Therion_python/las2therion_cloudcompare/bridge.py",
+                            "plugins/Las2Therion_python/las2therion_cloudcompare/selftest.py",
                             "plugins/Las2Therion_python/requirements.txt",
                             "plugins/Las2Therion_python/setup.bat",
                             "plugins/Las2Therion_python/setup_env.ps1",

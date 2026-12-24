@@ -1,8 +1,9 @@
 // Lifecycle tests of SetupDialog with a stand-in setup script that starts a child and
 // a grandchild and then stalls in a given stage. Not part of the plugin build.
 //   setup_dialog_test <powershell or pwsh> <empty work folder>
-// Build (Linux): g++ -std=c++17 -fPIC -Iinclude tests/setup_dialog_test.cpp
-//   src/SetupDialog.cpp $(pkg-config --cflags --libs Qt6Widgets)
+// Build (Linux): g++ -std=c++17 -fPIC -Icloudcompare/include
+//   cloudcompare/tests/setup_dialog_test.cpp
+//   cloudcompare/src/SetupDialog.cpp $(pkg-config --cflags --libs Qt6Widgets)
 #include "ProcessTree.h"
 #include "SetupDialog.h"
 

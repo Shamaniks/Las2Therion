@@ -3,7 +3,7 @@ import json
 
 import numpy as np
 
-from .api import build_survey
+from las2therion.api import build_survey
 
 
 def run(cloud_xyz, cloud_time, track_xyz, track_time, survey_name, output_path, progress):

@@ -10,7 +10,7 @@ listed in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 - [CloudCompare-PythonRuntime](https://github.com/tmontaigu/CloudCompare-PythonRuntime) on Linux,
   including the change that promotes the loaded `libpython` to `RTLD_GLOBAL`.
 - Python 3.13 with NumPy and SciPy in the environment Python Runtime uses
-  (`python/requirements.txt`).
+  (`cloudcompare/python/requirements.txt`).
 
 ## Python environment (Windows)
 **Plugins > Las2Therion: Setup Python Environment** (or `setup.bat` from the package) reuses a 64-bit
@@ -40,7 +40,7 @@ To run from the build tree without installing:
 
 The build also assembles `<build>/Las2Therion-package/` (library plus `Las2Therion_python/`), which
 can be copied as it is into a plugins folder. The Python package is looked up in this order:
-`LAS2THERION_PYTHON_DIR`, `Las2Therion_python/` next to the library, then `python/` in the source tree. Restart CloudCompare after editing Python files.
+`LAS2THERION_PYTHON_DIR`, `Las2Therion_python/` next to the library, then `Las2Therion_python/` in the build tree. After editing Python files, rebuild the `Las2Therion` target and restart CloudCompare.
 
 ## Use
 1. In CloudCompare, load the measurement cloud and the trajectory (keep **Gps Time** ticked in the
@@ -94,11 +94,11 @@ Array-level API, usable without CloudCompare:
 
 ## Tests
 
-    PYTHONPATH=python python -m pytest tests
+    PYTHONPATH=python:cloudcompare/python python -m pytest tests cloudcompare/tests   # Windows: use ; instead of :
     powershell -ExecutionPolicy Bypass -File tests\test_setup.ps1    # setup script; needs Python 3.13
     powershell -ExecutionPolicy Bypass -File tests\test_install.ps1  # install logic, with a mock installer
 
-`tests/bridge_harness.cpp` checks the interpreter/GIL handling without CloudCompare.
+`cloudcompare/tests/bridge_harness.cpp` checks the interpreter/GIL handling without CloudCompare.
 To check a result: `therion` with a `thconfig` containing `source <file>.th` and
 `export database -o db.sql`.
 
@@ -118,3 +118,15 @@ The menu also has **Python self-test**, which logs the Python library, versions 
 
 ## Platform status
 Linux only. Windows and macOS are untested.
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `python/` | `las2therion`, the backend: NumPy arrays in, Therion file out. No GUI or CloudCompare code |
+| `cloudcompare/` | plugin C++ code, its Python glue (`las2therion_cloudcompare`) and environment setup |
+| `CMakeLists.txt`, `Las2Therion.qrc`, `info.json` | must stay at the root for CloudCompare's `AddPlugin` |
+
+Another frontend installs the backend with `pip install ./python`, then:
+
+    from las2therion import build_survey, Las2TherionError, Cancelled

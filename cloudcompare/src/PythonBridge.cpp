@@ -120,7 +120,7 @@ PyObject *importModule(const std::string &packageDir, const char *name)
 // Appends the str() result of module.function() to the report.
 bool callForText(const std::string &packageDir, const char *function, PythonBridge::Report &report)
 {
-    Ref module(importModule(packageDir, "las2therion.selftest"));
+    Ref module(importModule(packageDir, "las2therion_cloudcompare.selftest"));
     Ref result(module.p ? PyObject_CallMethod(module.p, function, nullptr) : nullptr);
     if (!result.p)
     {
@@ -223,7 +223,7 @@ PythonBridge::Report PythonBridge::checkEnvironment(const std::string &packageDi
     Gil gil;
     if (callForText(packageDir, "check_environment", report))
     {
-        Ref bridge(importModule(packageDir, "las2therion.bridge"));
+        Ref bridge(importModule(packageDir, "las2therion_cloudcompare.bridge"));
         if (bridge.p)
             report.ok = true;
         else
@@ -239,7 +239,7 @@ PythonBridge::ExportResult PythonBridge::runExport(const ExportRequest &request)
         return result;
 
     Gil gil;
-    Ref bridge(importModule(request.packageDir, "las2therion.bridge"));
+    Ref bridge(importModule(request.packageDir, "las2therion_cloudcompare.bridge"));
     Ref api(bridge.p ? PyImport_ImportModule("las2therion.api") : nullptr);
     Ref cancelled(api.p ? PyObject_GetAttrString(api.p, "Cancelled") : nullptr);
     Ref inputError(cancelled.p ? PyObject_GetAttrString(api.p, "Las2TherionError") : nullptr);
