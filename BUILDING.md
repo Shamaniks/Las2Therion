@@ -28,9 +28,8 @@ unlikely to load there; build against that runtime, or run your own CloudCompare
 
 ## Strategy
 
-- **Linux**: build locally against the CloudCompare you run (below). CI produces an Ubuntu 24.04
-  build as well (Qt 6.4, glibc 2.39).
-- **Windows**: build in GitHub Actions on `windows-latest` (MSVC). Cross-compiling from Linux is
+- **Linux**: build locally against the CloudCompare you run (below). There is no Linux CI build.
+- **Windows**: build in GitHub Actions on `windows-2022` (MSVC). Cross-compiling from Linux is
   not worth attempting.
 
 Both need CloudCompare's own libraries, so the build compiles them from the matching source tag
@@ -60,7 +59,7 @@ The plugin looks for the Python package next to itself, then at `LAS2THERION_PYT
 
 ## Windows, GitHub Actions
 
-`.github/workflows/build.yml` builds Linux and Windows. Run it from the Actions tab
-(`Run workflow`) and set the CloudCompare tag, the Python version and the Qt version to match
-your installation. A tag `v*` also publishes the zips as a release. Install the package by copying
-`Las2Therion.dll` and `Las2Therion_python` into `<CloudCompare>\plugins`.
+`.github/workflows/build.yml` builds the Windows package for CloudCompare `v2.14.0`. Run it from the
+Actions tab (`Run workflow`, optionally setting the Python version) or push a `v*` tag. Either way the
+package is uploaded as a workflow artifact; no release is published. Install it as described in the
+package's `INSTALL.txt`.

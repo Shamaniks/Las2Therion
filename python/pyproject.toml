@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "las2therion"
+version = "0.1.0"
+description = "Converts a measurement point cloud and its trajectory into a Therion survey."
+requires-python = ">=3.10"
+# Lower bounds only. Exact pins for the CloudCompare environment are in
+# cloudcompare/python/requirements.txt.
+dependencies = ["numpy>=2.2.6", "scipy>=1.15.3"]
+
+[tool.setuptools]
+packages = ["las2therion"]

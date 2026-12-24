@@ -55,10 +55,10 @@ def verify(requirements):
     # The same import checks the plugin's self-test uses.
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     try:
-        from las2therion.selftest import check_environment
+        from las2therion_cloudcompare.selftest import check_environment
 
         print(check_environment())
-        import las2therion.bridge  # noqa: F401
+        import las2therion_cloudcompare.bridge  # noqa: F401
     except Exception as error:
         sys.exit("Import check failed: %s" % error)
 

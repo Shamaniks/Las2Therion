@@ -9,6 +9,7 @@ $package = Join-Path $work 'package (copy)'
 $script:failures = 0
 New-Item -ItemType Directory -Force -Path $package | Out-Null
 Copy-Item (Join-Path $PSScriptRoot '../python/*') $package -Recurse -Force
+Copy-Item (Join-Path $PSScriptRoot '../../python/las2therion') $package -Recurse -Force
 
 $mocks = @'
 $OnWindows = $true
