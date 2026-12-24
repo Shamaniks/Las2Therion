@@ -167,6 +167,8 @@ jobs:
           foreach ($file in "setup.bat", "requirements.txt", "plugins/Las2Therion.dll",
                             "plugins/Las2Therion_python/las2therion/__init__.py",
                             "plugins/Las2Therion_python/las2therion_cloudcompare/__init__.py",
+                            "plugins/Las2Therion_python/las2therion_cloudcompare/bridge.py",
+                            "plugins/Las2Therion_python/las2therion_cloudcompare/selftest.py",
                             "plugins/Las2Therion_python/requirements.txt",
                             "plugins/Las2Therion_python/setup.bat",
                             "plugins/Las2Therion_python/setup_env.ps1",
