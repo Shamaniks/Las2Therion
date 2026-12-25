@@ -1,69 +1,78 @@
 # Step Downsampling
 
-**Plugins > Las2Therion > Step Downsampling** thins a trajectory by distance travelled.
-Select exactly one point cloud, enter the step `k` in metres (default 5, range 0.001 to 1000000).
+Thins a trajectory by distance travelled, keeping its point order.
+
+## Where the code is
+
+| Part | Location | Responsibility |
+|---|---|---|
+| Shared backend | `python/las2therion/step_downsampling.py` | Chooses which points to keep. The only implementation. |
+| CloudCompare bridge | `cloudcompare/python/las2therion_cloudcompare/bridge.py` (`downsample`), `cloudcompare/src/PythonBridge.cpp` | Passes coordinates to Python and indices back. |
+| CloudCompare frontend | `cloudcompare/src/StepDownsamplingJob.cpp`, `Las2TherionPlugin.cpp` | Selection, dialog, progress, new cloud, DB Tree. |
+
+The backend imports only NumPy and the `las2therion` package. It returns indices, so each frontend
+keeps every per-point attribute by applying them to its own data.
+
+## Using it
+
+**CloudCompare:** select one point cloud, run **Plugins > Las2Therion > Step Downsampling** and enter
+the step in metres (default 5, range 0.001 to 1000000). This needs Python Runtime with NumPy and
+SciPy, as the export does.
+
+**Python (a standalone frontend or a script):** install `python/` (`pip install ./python`), then:
+
+```python
+from las2therion import step_downsample
+
+keep = step_downsample(xyz, 5.0)          # xyz: (N, 3), travel order, metres
+xyz, gps_time = xyz[keep], gps_time[keep]  # apply to every per-point array
+```
+
+An optional `progress(stage, done, total)` callable may return `False` to cancel, which raises
+`Cancelled`. Invalid input raises `Las2TherionError`.
 
 ## Algorithm
 
-1. Retain the first point. Set the travelled distance to 0.
-2. Visit the points in stored order and add the length of each consecutive segment.
-3. When the travelled distance is `>= k`, retain the current point and set the distance to 0.
-4. Retain the last point if it is not retained already.
+1. Keep the first point. Set the travelled distance to 0.
+2. Visit the points in order and add the length of each consecutive segment.
+3. When the travelled distance is `>= step`, keep the current point and set the distance to 0.
+4. Keep the last point if it is not kept already.
 
-The excess over `k` is discarded, not carried over, so there are no fixed thresholds `k, 2k, 3k`.
-No points are interpolated or sorted, and no scalar field is read.
+The excess over the step is discarded, not carried over, so there are no fixed thresholds
+`k, 2k, 3k`. For segments 7, 4, 1 and `k = 5` the result is indices 0, 1, 3; fixed thresholds would
+give 0, 1, 2, 3. No points are interpolated, sorted or compared by proximity.
 
-| Segments, m (k = 5) | Retained indices | Fixed thresholds would give |
-|---|---|---|
-| 2, 2, 3, 1, 4, 2 | 0, 3, 5, 6 | 0, 3, 5, 6 (same) |
-| 7, 4, 1 | 0, 1, 3 | 0, 1, 2, 3 |
+The distance between two kept points is at least the step along the path (except before the last
+point). It can exceed the step by up to one segment, and their straight-line distance can be much
+smaller where the path turns or doubles back. **Edit > Subsample > Space** is different: it compares
+points by distance wherever they are in the sequence, so it can drop a return pass.
 
-The distance between two retained points is at least `k` along the path (except before the last
-point). It can exceed `k` by up to one segment, and their straight-line distance can be much
-smaller than `k` where the path turns or doubles back.
+## CloudCompare output
 
-## Difference from Spatial Subsampling
-
-**Edit > Subsample > Space** keeps points by their distance to one another, wherever they are in
-the sequence. Where a trajectory returns to an earlier place, it can drop the later pass and leave
-long gaps between consecutive points. Step Downsampling only looks at the path, in order.
-
-## Output
-
-`StepDownsampling::createCloud()` (`cloudcompare/src/StepDownsampling.cpp`):
-
-- `CCCoreLib::ReferenceCloud` collects the retained indices.
-- `ccPointCloud::partialClone()` makes an independent copy in that order: coordinates, scalar
-  fields (with their offsets, so GPS Time is identical), colours, normals, waveforms, scan grids,
-  applicable child entities, global shift and scale, metadata and display settings.
-  `copyGlobalShiftAndScale()` is not called again: `partialClone()` already does it.
-- The copy is rejected if `partialClone()` reports a warning or a scalar field is missing
-  (a field that cannot be added raises no warning in v2.14.0).
-- It is named `<input>.step_<k>m` and set enabled and visible.
-
-## Ownership and DB Tree
-
-The caller owns the returned cloud. The plugin adds it under the input's parent, if there is one
-(as **Edit > Subsample** does), and calls `ccMainAppInterface::addToDB()`, which inserts it there
-or at the root. From then on CloudCompare owns it. `checkDimensions` is off, so no global shift
-dialog can move the output away from the input. The input is not changed, disabled or deleted.
-On an error or cancel nothing is added.
+The frontend passes the stored coordinates, without the global shift, and `step × global scale`.
+It then builds the cloud with `CCCoreLib::ReferenceCloud` and `ccPointCloud::partialClone()`, which
+copies coordinates, scalar fields (GPS Time unchanged), colours, normals and the other attributes,
+global shift and scale, and applicable children. A copy with a warning or a missing scalar field is
+rejected. The result is named `<input>.step_<k>m`, added next to the input with
+`ccMainAppInterface::addToDB()` (no dimension check), and then owned by CloudCompare. The input is
+not changed. On an error or cancel nothing is added.
 
 ## Edge cases and limitations
 
-- Zero-length segments add nothing, so a stop never adds points. The exception is step 4: a
-  final point is kept even if it has the same position as the previous retained point.
-- A segment longer than `k` retains its end point once.
-- An empty cloud is refused. A one-point cloud gives a one-point copy.
-- A NaN or infinite coordinate aborts with the point index. However, CloudCompare v2.14.0's
-  `PointCloudTpl::addPoint()` replaces a point containing NaN with `(0, 0, 0)` while loading.
-  Such points cannot be told apart from real ones and add false distance.
-- Distances use the stored `float32` coordinates, divided by the global scale. Where the path
-  length is mathematically exactly `k`, rounding can move the selection by one point.
-- Noise in the positions adds to the path length, including while standing still.
-- The progress bar and Cancel cover the selection pass, not the copy that follows.
+- An empty input gives no indices (the plugin refuses an empty cloud). One point gives `[0]`.
+- A stop adds no distance. The last point is kept even if it repeats the previous kept position.
+- A segment longer than the step keeps its end point once.
+- NaN or infinite coordinates raise an error naming the point. CloudCompare v2.14.0 replaces a point
+  containing NaN with `(0, 0, 0)` while loading, so such points cannot be detected there and add
+  false distance.
+- No tolerance is applied. Where the path length is mathematically exactly the step, floating-point
+  rounding can move the selection by one point. CloudCompare stores coordinates as `float32`.
+- Position noise adds to the path length, including while standing still.
+- The loop is plain Python: 3 million synthetic points took 0.3 s on the test machine. Progress and Cancel
+  cover the selection, not reading the cloud or copying the result.
 
 ## Tests
 
-`cloudcompare/tests/step_downsampling_test.cpp` covers the selection and the output cloud against the CloudCompare
-libraries; the build command is at its top. Registration in the DB Tree is checked by hand.
+- `tests/test_step_downsampling.py`: the algorithm; needs only NumPy, SciPy and pytest.
+- `cloudcompare/tests/step_downsampling_test.cpp`: C++ to Python to new cloud, against the
+  CloudCompare libraries; the build command is at its top.

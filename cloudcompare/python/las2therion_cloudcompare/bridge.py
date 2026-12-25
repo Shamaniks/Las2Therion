@@ -1,9 +1,10 @@
-"""Entry point for the C++ plugin: raw float64 buffers in, JSON statistics out."""
+"""Entry points for the C++ plugin, which passes raw float64 buffers."""
 import json
 
 import numpy as np
 
 from las2therion.api import build_survey
+from las2therion.step_downsampling import step_downsample
 
 
 def run(cloud_xyz, cloud_time, track_xyz, track_time, survey_name, output_path, progress):
@@ -21,3 +22,9 @@ def run(cloud_xyz, cloud_time, track_xyz, track_time, survey_name, output_path, 
             progress=progress,
         )
     )
+
+
+def downsample(xyz, step, progress):
+    """Kept point indices as native uint32 bytes."""
+    points = np.frombuffer(xyz, dtype=np.float64).reshape(-1, 3)
+    return step_downsample(points, step, progress=progress).astype(np.uint32).tobytes()

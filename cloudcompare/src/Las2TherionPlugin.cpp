@@ -3,10 +3,9 @@
 #include "ExportJob.h"
 #include "PythonBridge.h"
 #include "SetupDialog.h"
-#include "StepDownsampling.h"
+#include "StepDownsamplingJob.h"
 
 #include <ccPointCloud.h>
-#include <ccProgressDialog.h>
 
 #include <QAction>
 #include <QInputDialog>
@@ -73,11 +72,8 @@ void Las2TherionPlugin::runStepDownsampling()
         return;
 
     QString error;
-    ccPointCloud *output = nullptr;
-    {
-        ccProgressDialog progress(true, m_app->getMainWindow());
-        output = StepDownsampling::createCloud(*source, step, error, &progress);
-    }
+    ccPointCloud *output = createStepDownsampledCloud(
+        *source, step, pythonPackageDir().toStdString(), m_app->getMainWindow(), error);
     if (!output)
     {
         if (error.isEmpty())

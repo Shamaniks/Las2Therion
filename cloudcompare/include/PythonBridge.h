@@ -52,6 +52,20 @@ Report checkEnvironment(const std::string &packageDir);
 // May be called from a worker thread while a GilYield is active.
 ExportResult runExport(const ExportRequest &request);
 
+struct StepResult
+{
+    bool cancelled = false;
+    std::vector<unsigned> indices; // kept points, when error is empty and not cancelled
+    std::string error;
+};
+
+// Calls las2therion.step_downsample on the calling thread. 'xyz' holds x, y, z per
+// point, 'step' is in the same unit. 'progress' is as in ExportRequest.
+StepResult runStepDownsampling(const std::string &packageDir,
+                               const std::vector<double> &xyz,
+                               double step,
+                               const std::function<bool(const std::string &, int, int)> &progress);
+
 // Releases the GIL held by the current thread for the lifetime of the object.
 class GilYield
 {

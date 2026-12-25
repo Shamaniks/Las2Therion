@@ -4,6 +4,7 @@
 
 #include "PythonBridge.h"
 
+#include <cstring>
 #include <memory>
 
 #ifdef _WIN32
@@ -267,6 +268,51 @@ PythonBridge::ExportResult PythonBridge::runExport(const ExportRequest &request)
         result.cancelled = true;
     }
     else if ((inputError.p && PyErr_ExceptionMatches(inputError.p)) || PyErr_ExceptionMatches(PyExc_OSError))
+    {
+        result.error = takeMessage();
+    }
+    else
+    {
+        result.error = takeError();
+    }
+    return result;
+}
+
+PythonBridge::StepResult PythonBridge::runStepDownsampling(
+    const std::string &packageDir,
+    const std::vector<double> &xyz,
+    double step,
+    const std::function<bool(const std::string &, int, int)> &progress)
+{
+    StepResult result;
+    if (!interpreterReady(result.error))
+        return result;
+
+    Gil gil;
+    Ref bridge(importModule(packageDir, "las2therion_cloudcompare.bridge"));
+    Ref api(bridge.p ? PyImport_ImportModule("las2therion.api") : nullptr);
+    Ref cancelled(api.p ? PyObject_GetAttrString(api.p, "Cancelled") : nullptr);
+    Ref inputError(cancelled.p ? PyObject_GetAttrString(api.p, "Las2TherionError") : nullptr);
+    Progress callee = progress;
+    Ref capsule(inputError.p ? PyCapsule_New(&callee, ProgressCapsule, nullptr) : nullptr);
+    Ref callback(capsule.p ? PyCFunction_New(&ProgressMethod, capsule.p) : nullptr);
+    Ref points(callback.p ? view(xyz) : nullptr);
+    Ref bytes(points.p ? PyObject_CallMethod(bridge.p, "downsample", "OdO", points.p, step, callback.p)
+                       : nullptr);
+    char *data = nullptr;
+    Py_ssize_t size = 0;
+    if (bytes.p && PyBytes_AsStringAndSize(bytes.p, &data, &size) == 0)
+    {
+        result.indices.resize(static_cast<size_t>(size) / sizeof(unsigned));
+        if (!result.indices.empty())
+            std::memcpy(result.indices.data(), data, result.indices.size() * sizeof(unsigned));
+    }
+    else if (cancelled.p && PyErr_ExceptionMatches(cancelled.p))
+    {
+        PyErr_Clear();
+        result.cancelled = true;
+    }
+    else if (inputError.p && PyErr_ExceptionMatches(inputError.p))
     {
         result.error = takeMessage();
     }
