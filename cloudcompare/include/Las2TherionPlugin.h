@@ -21,9 +21,11 @@ private:
     void openExportDialog();
     void runSelfTest();
     void openSetupDialog();
+    void runStepDownsampling();
 
     QAction *m_export = nullptr;
     QAction *m_selfTest = nullptr;
     QAction *m_setup = nullptr;
+    QAction *m_stepDownsampling = nullptr;
     QPointer<SetupDialog> m_setupDialog; // owned by the main window
 };

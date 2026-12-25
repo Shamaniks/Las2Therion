@@ -3,8 +3,13 @@
 #include "ExportJob.h"
 #include "PythonBridge.h"
 #include "SetupDialog.h"
+#include "StepDownsampling.h"
+
+#include <ccPointCloud.h>
+#include <ccProgressDialog.h>
 
 #include <QAction>
+#include <QInputDialog>
 #include <QMainWindow>
 
 Las2TherionPlugin::Las2TherionPlugin(QObject *parent)
@@ -26,8 +31,11 @@ QList<QAction *> Las2TherionPlugin::getActions()
         m_setup = new QAction("Las2Therion: Setup Python Environment...", this);
         m_setup->setToolTip("Install what Las2Therion needs to run, without using the command line");
         connect(m_setup, &QAction::triggered, this, &Las2TherionPlugin::openSetupDialog);
+        m_stepDownsampling = new QAction("Step Downsampling", this);
+        m_stepDownsampling->setToolTip("Thin a trajectory by distance travelled, keeping its point order");
+        connect(m_stepDownsampling, &QAction::triggered, this, &Las2TherionPlugin::runStepDownsampling);
     }
-    return {m_export, m_selfTest, m_setup};
+    return {m_export, m_stepDownsampling, m_selfTest, m_setup};
 }
 
 void Las2TherionPlugin::openExportDialog()
@@ -37,6 +45,61 @@ void Las2TherionPlugin::openExportDialog()
     ExportDialog dialog(*m_app, m_app->getMainWindow());
     if (dialog.exec() == ExportDialog::SetupRequested)
         openSetupDialog();
+}
+
+void Las2TherionPlugin::runStepDownsampling()
+{
+    if (!m_app)
+        return;
+
+    const auto fail = [this](const QString &message) {
+        m_app->dispToConsole("[Step Downsampling] " + message, ccMainAppInterface::ERR_CONSOLE_MESSAGE);
+    };
+
+    const ccHObject::Container &selected = m_app->getSelectedEntities();
+    if (selected.size() != 1 || !selected.front()->isA(CC_TYPES::POINT_CLOUD))
+        return fail("Select exactly one point cloud.");
+    ccPointCloud *source = static_cast<ccPointCloud *>(selected.front());
+    if (source->size() == 0)
+        return fail("The cloud has no points.");
+
+    bool accepted = false;
+    const double step = QInputDialog::getDouble(
+        m_app->getMainWindow(), "Step Downsampling",
+        "Step (metres):\n\nDistance travelled along the trajectory, in point order,\n"
+        "between one retained point and the next.",
+        5.0, 0.001, 1.0e6, 3, &accepted);
+    if (!accepted)
+        return;
+
+    QString error;
+    ccPointCloud *output = nullptr;
+    {
+        ccProgressDialog progress(true, m_app->getMainWindow());
+        output = StepDownsampling::createCloud(*source, step, error, &progress);
+    }
+    if (!output)
+    {
+        if (error.isEmpty())
+            m_app->dispToConsole("[Step Downsampling] Cancelled.");
+        else
+            fail(error);
+        return;
+    }
+
+    // Next to the input, as Edit > Subsample does; addToDB() inserts it under this parent,
+    // or at the DB Tree root if it has none. From here on the DB Tree owns the cloud.
+    if (ccHObject *parent = source->getParent())
+        parent->addChild(output);
+    // No dimension check: it could shift coordinates away from those of the input.
+    m_app->addToDB(output, false, true, false);
+
+    m_app->dispToConsole(QString("[Step Downsampling] '%1': kept %2 of %3 points.")
+                             .arg(output->getName())
+                             .arg(output->size())
+                             .arg(source->size()));
+    m_app->refreshAll();
+    m_app->updateUI();
 }
 
 // Not modal: CloudCompare stays usable while the setup runs.
