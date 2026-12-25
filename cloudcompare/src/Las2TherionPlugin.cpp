@@ -10,6 +10,12 @@
 #include <QAction>
 #include <QInputDialog>
 #include <QMainWindow>
+#include <QSettings>
+
+namespace
+{
+constexpr const char *CumulativeSetting = "Las2Therion/stepDownsamplingCumulative";
+}
 
 Las2TherionPlugin::Las2TherionPlugin(QObject *parent)
     : QObject(parent)
@@ -33,8 +39,16 @@ QList<QAction *> Las2TherionPlugin::getActions()
         m_stepDownsampling = new QAction("Step Downsampling", this);
         m_stepDownsampling->setToolTip("Thin a trajectory by distance travelled, keeping its point order");
         connect(m_stepDownsampling, &QAction::triggered, this, &Las2TherionPlugin::runStepDownsampling);
+        m_cumulativeDistance = new QAction("Use cumulative path distance", this);
+        m_cumulativeDistance->setToolTip("Step Downsampling: checked measures the distance along the path, "
+                                         "unchecked the straight line from the last retained point");
+        m_cumulativeDistance->setCheckable(true);
+        m_cumulativeDistance->setChecked(QSettings().value(CumulativeSetting, true).toBool());
+        connect(m_cumulativeDistance, &QAction::toggled, this, [](bool checked) {
+            QSettings().setValue(CumulativeSetting, checked);
+        });
     }
-    return {m_export, m_stepDownsampling, m_selfTest, m_setup};
+    return {m_export, m_stepDownsampling, m_cumulativeDistance, m_selfTest, m_setup};
 }
 
 void Las2TherionPlugin::openExportDialog()
@@ -62,26 +76,23 @@ void Las2TherionPlugin::runStepDownsampling()
     if (source->size() == 0)
         return fail("The cloud has no points.");
 
+    const bool cumulative = m_cumulativeDistance->isChecked();
     bool accepted = false;
     const double step = QInputDialog::getDouble(
         m_app->getMainWindow(), "Step Downsampling",
-        "Step (metres):\n\nDistance travelled along the trajectory, in point order,\n"
-        "between one retained point and the next.",
+        cumulative ? "Step (metres):\n\nDistance travelled along the trajectory, in point order,\n"
+                     "between one retained point and the next."
+                   : "Step (metres):\n\nStraight-line distance from the last retained point\n"
+                     "to the next, following the point order.",
         5.0, 0.001, 1.0e6, 3, &accepted);
     if (!accepted)
         return;
 
     QString error;
     ccPointCloud *output = createStepDownsampledCloud(
-        *source, step, pythonPackageDir().toStdString(), m_app->getMainWindow(), error);
+        *source, step, cumulative, pythonPackageDir().toStdString(), error, m_app->dbRootObject());
     if (!output)
-    {
-        if (error.isEmpty())
-            m_app->dispToConsole("[Step Downsampling] Cancelled.");
-        else
-            fail(error);
-        return;
-    }
+        return fail(error);
 
     // Next to the input, as Edit > Subsample does; addToDB() inserts it under this parent,
     // or at the DB Tree root if it has none. From here on the DB Tree owns the cloud.
@@ -90,10 +101,11 @@ void Las2TherionPlugin::runStepDownsampling()
     // No dimension check: it could shift coordinates away from those of the input.
     m_app->addToDB(output, false, true, false);
 
-    m_app->dispToConsole(QString("[Step Downsampling] '%1': kept %2 of %3 points.")
-                             .arg(output->getName())
-                             .arg(output->size())
-                             .arg(source->size()));
+    m_app->dispToConsole(QString("[Step Downsampling] '%1': kept %2 of %3 points (%4 distance).")
+                             .arg(output->getName(),
+                                  QString::number(output->size()),
+                                  QString::number(source->size()),
+                                  cumulative ? "path" : "straight-line"));
     m_app->refreshAll();
     m_app->updateUI();
 }

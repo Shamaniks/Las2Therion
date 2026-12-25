@@ -24,7 +24,7 @@ def run(cloud_xyz, cloud_time, track_xyz, track_time, survey_name, output_path, 
     )
 
 
-def downsample(xyz, step, progress):
+def downsample(xyz, step, cumulative):
     """Kept point indices as native uint32 bytes."""
     points = np.frombuffer(xyz, dtype=np.float64).reshape(-1, 3)
-    return step_downsample(points, step, progress=progress).astype(np.uint32).tobytes()
+    return step_downsample(points, step, cumulative=cumulative).astype(np.uint32).tobytes()

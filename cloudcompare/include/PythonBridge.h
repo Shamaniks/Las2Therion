@@ -54,17 +54,18 @@ ExportResult runExport(const ExportRequest &request);
 
 struct StepResult
 {
-    bool cancelled = false;
-    std::vector<unsigned> indices; // kept points, when error is empty and not cancelled
+    std::vector<unsigned> indices; // kept points, when error is empty
     std::string error;
 };
 
 // Calls las2therion.step_downsample on the calling thread. 'xyz' holds x, y, z per
-// point, 'step' is in the same unit. 'progress' is as in ExportRequest.
+// point, 'step' is in the same unit; 'cumulative' selects the distance mode. It cannot
+// report progress or be cancelled. May be called from a worker thread while a
+// GilYield is active.
 StepResult runStepDownsampling(const std::string &packageDir,
                                const std::vector<double> &xyz,
                                double step,
-                               const std::function<bool(const std::string &, int, int)> &progress);
+                               bool cumulative);
 
 // Releases the GIL held by the current thread for the lifetime of the object.
 class GilYield

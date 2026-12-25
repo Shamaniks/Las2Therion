@@ -27,5 +27,6 @@ private:
     QAction *m_selfTest = nullptr;
     QAction *m_setup = nullptr;
     QAction *m_stepDownsampling = nullptr;
+    QAction *m_cumulativeDistance = nullptr; // checkable: Step Downsampling's distance mode
     QPointer<SetupDialog> m_setupDialog; // owned by the main window
 };

@@ -9,17 +9,25 @@ from .api import Cancelled, Las2TherionError
 _CHUNK = 65536
 
 
-def step_downsample(xyz, step, *, progress=None) -> np.ndarray:
+def step_downsample(xyz, step, *, cumulative=True, progress=None) -> np.ndarray:
     """Return the indices of the trajectory points to keep, in increasing order.
 
     xyz: (N, 3) in travel order. The frame may have any origin. Not modified.
-    step: distance travelled along the path between one kept point and the next,
-        in the unit of xyz (metres for survey data).
+    step: distance between one kept point and the next, in the unit of xyz
+        (metres for survey data).
+    cumulative: how that distance is measured, see below.
     progress: optional callable(stage, done, total) -> bool; False cancels.
 
-    The first point is kept. Segment lengths are added up, and the point where the
-    total reaches `step` is kept and the total starts again from 0: the excess is
-    not carried over. The last point is always kept. An empty input gives no indices.
+    Both modes visit the points in order. The first and the last point are always
+    kept; an empty input gives no indices.
+
+    cumulative=True: segment lengths are added up, and the point where the total
+    reaches `step` is kept and the total starts again from 0: the excess is not
+    carried over. This is the distance travelled along the path.
+
+    cumulative=False: a point is kept when its straight-line distance from the last
+    kept point reaches `step`.
+
     Apply the result to every per-point array to keep the attributes associated.
     """
     step = float(step)
@@ -37,9 +45,16 @@ def step_downsample(xyz, step, *, progress=None) -> np.ndarray:
     count = len(xyz)
     kept = [0] if count else []
     travelled = 0.0
+    last = xyz[0].tolist() if count else None
     for start in range(0, count - 1, _CHUNK):
         if progress is not None and progress("Following the trajectory", start, count) is False:
             raise Cancelled("Cancelled by the user.")
+        if not cumulative:
+            for i, point in enumerate(xyz[start + 1 : start + _CHUNK + 1].tolist(), start + 1):
+                if math.dist(point, last) >= step:
+                    kept.append(i)
+                    last = point
+            continue
         delta = np.diff(xyz[start : start + _CHUNK + 1], axis=0)
         # A plain running sum: differences of a cumulative sum would round differently.
         for i, length in enumerate(np.sqrt((delta * delta).sum(axis=1)).tolist(), start + 1):

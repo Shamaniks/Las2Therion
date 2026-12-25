@@ -149,3 +149,62 @@ def test_progress_and_cancel(monkeypatch):
     assert seen == [(0, 6), (2, 6), (4, 6)]
     with pytest.raises(Cancelled):
         step_downsample(line(1, 1, 1), 5, progress=lambda *a: False)
+
+
+# ---- direct distance from the last kept point
+
+
+def reference_direct(xyz, step):
+    result = [0]
+    for i in range(1, len(xyz)):
+        if math.dist(xyz[result[-1]], xyz[i]) >= step:
+            result.append(i)
+    if result[-1] != len(xyz) - 1:
+        result.append(len(xyz) - 1)
+    return result
+
+
+def test_cumulative_is_the_default():
+    zigzag = [[0, 0, 0], [3, 0, 0], [0, 0, 0], [3, 0, 0], [6, 0, 0]]
+    assert kept(zigzag, 5) == kept(zigzag, 5, cumulative=True) == [0, 2, 4]
+    assert kept(zigzag, 5, cumulative=False) == [0, 4]
+
+
+@pytest.mark.parametrize(
+    "xyz, step, expected",
+    [
+        (np.empty((0, 3)), 5, []),
+        ([[1, 2, 3]], 5, [0]),
+        (line(1, 1, 1, 1, 1, 1, 1), 3, [0, 3, 6, 7]),
+        (line(20, 1), 5, [0, 1, 2]),
+        (line(1, 1), 5, [0, 2]),
+        ([[0, 0, 0], [4, 0, 0], [4, 3, 0], [4, 3, 1]], 5, [0, 2, 3]),  # exactly 5
+        ([[0, 0, 0], [8, 0, 0], [4, 0, 0], [0, 0, 0]], 4, [0, 1, 2, 3]),  # return pass
+        ([[0, 0, 0]] * 3 + [[5, 0, 0]] * 3, 5, [0, 3, 5]),  # stops
+    ],
+)
+def test_direct_distance(xyz, step, expected):
+    assert kept(xyz, step, cumulative=False) == expected
+
+
+@pytest.mark.parametrize("cumulative", [True, False])
+@pytest.mark.parametrize("chunk", [1, 7, 65536])
+def test_both_modes_match_their_definition(monkeypatch, cumulative, chunk):
+    monkeypatch.setattr(module, "_CHUNK", chunk)
+    xyz = np.cumsum(np.random.default_rng(3).normal(0, 0.7, (3000, 3)), axis=0)
+    before = xyz.copy()
+    result = kept(xyz, 5, cumulative=cumulative)
+    assert result == (reference if cumulative else reference_direct)(xyz.tolist(), 5)
+    assert result[0] == 0 and result[-1] == len(xyz) - 1
+    assert all(a < b for a, b in zip(result, result[1:]))
+    assert np.array_equal(xyz, before)
+
+
+@pytest.mark.parametrize("cumulative", [True, False])
+def test_validation_and_cancel_in_both_modes(cumulative):
+    with pytest.raises(Las2TherionError, match="step"):
+        step_downsample(line(1), 0, cumulative=cumulative)
+    with pytest.raises(Las2TherionError, match="#1 "):
+        step_downsample([[0, 0, 0], [np.nan, 0, 0]], 5, cumulative=cumulative)
+    with pytest.raises(Cancelled):
+        step_downsample(line(1, 1), 5, cumulative=cumulative, progress=lambda *a: False)
