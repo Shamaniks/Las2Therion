@@ -3,8 +3,8 @@ import math
 import numpy as np
 import pytest
 
-import las2therion.step_downsampling as module
-from las2therion import Cancelled, Las2TherionError, step_downsample
+import las2therion.step_subsampling as module
+from las2therion import Cancelled, Las2TherionError, step_subsample
 
 
 def line(*segments):
@@ -14,7 +14,7 @@ def line(*segments):
 
 
 def kept(xyz, step, **kwargs):
-    return step_downsample(xyz, step, **kwargs).tolist()
+    return step_subsample(xyz, step, **kwargs).tolist()
 
 
 def reference(xyz, step):
@@ -109,7 +109,7 @@ def test_input_is_not_modified_and_attributes_follow_the_indices():
     xyz = line(2, 2, 3, 1, 4, 2).astype(np.float32)
     before = xyz.copy()
     xyz.flags.writeable = False
-    indices = step_downsample(xyz, 5)
+    indices = step_subsample(xyz, 5)
     assert np.array_equal(xyz, before)
     assert indices.dtype == np.int64
     times = np.arange(7) + 0.25
@@ -119,7 +119,7 @@ def test_input_is_not_modified_and_attributes_follow_the_indices():
 @pytest.mark.parametrize("step", [0, -1, float("nan"), float("inf"), float("-inf")])
 def test_invalid_step(step):
     with pytest.raises(Las2TherionError, match="step"):
-        step_downsample(line(1), step)
+        step_subsample(line(1), step)
 
 
 @pytest.mark.parametrize("bad", [np.nan, np.inf, -np.inf])
@@ -128,27 +128,27 @@ def test_non_finite_coordinate_is_reported(bad, at):
     xyz = line(1, 1, 1)
     xyz[at, 1] = bad
     with pytest.raises(Las2TherionError, match=f"#{at} "):
-        step_downsample(xyz, 5)
+        step_subsample(xyz, 5)
 
 
 def test_non_finite_single_point():
     with pytest.raises(Las2TherionError, match="#0 "):
-        step_downsample([[0, np.nan, 0]], 5)
+        step_subsample([[0, np.nan, 0]], 5)
 
 
 @pytest.mark.parametrize("shape", [(4,), (4, 2), (2, 2, 3)])
 def test_wrong_shape(shape):
     with pytest.raises(Las2TherionError, match="shape"):
-        step_downsample(np.zeros(shape), 5)
+        step_subsample(np.zeros(shape), 5)
 
 
 def test_progress_and_cancel(monkeypatch):
     monkeypatch.setattr(module, "_CHUNK", 2)
     seen = []
-    step_downsample(line(1, 1, 1, 1, 1), 5, progress=lambda *a: seen.append(a[1:]))
+    step_subsample(line(1, 1, 1, 1, 1), 5, progress=lambda *a: seen.append(a[1:]))
     assert seen == [(0, 6), (2, 6), (4, 6)]
     with pytest.raises(Cancelled):
-        step_downsample(line(1, 1, 1), 5, progress=lambda *a: False)
+        step_subsample(line(1, 1, 1), 5, progress=lambda *a: False)
 
 
 # ---- direct distance from the last kept point
@@ -203,8 +203,8 @@ def test_both_modes_match_their_definition(monkeypatch, cumulative, chunk):
 @pytest.mark.parametrize("cumulative", [True, False])
 def test_validation_and_cancel_in_both_modes(cumulative):
     with pytest.raises(Las2TherionError, match="step"):
-        step_downsample(line(1), 0, cumulative=cumulative)
+        step_subsample(line(1), 0, cumulative=cumulative)
     with pytest.raises(Las2TherionError, match="#1 "):
-        step_downsample([[0, 0, 0], [np.nan, 0, 0]], 5, cumulative=cumulative)
+        step_subsample([[0, 0, 0], [np.nan, 0, 0]], 5, cumulative=cumulative)
     with pytest.raises(Cancelled):
-        step_downsample(line(1, 1), 5, cumulative=cumulative, progress=lambda *a: False)
+        step_subsample(line(1, 1), 5, cumulative=cumulative, progress=lambda *a: False)

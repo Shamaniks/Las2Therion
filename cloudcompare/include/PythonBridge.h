@@ -52,20 +52,27 @@ Report checkEnvironment(const std::string &packageDir);
 // May be called from a worker thread while a GilYield is active.
 ExportResult runExport(const ExportRequest &request);
 
-struct StepResult
+enum class SubsamplingMethod
+{
+    Voxel,
+    CumulativeStep,
+    DirectStep
+};
+
+struct SubsamplingResult
 {
     std::vector<unsigned> indices; // kept points, when error is empty
     std::string error;
 };
 
-// Calls las2therion.step_downsample on the calling thread. 'xyz' holds x, y, z per
-// point, 'step' is in the same unit; 'cumulative' selects the distance mode. It cannot
-// report progress or be cancelled. May be called from a worker thread while a
+// Calls las2therion.voxel_subsample or step_subsample on the calling thread. 'xyz'
+// holds x, y, z per point; 'size' is the voxel edge or the step, in the same unit. It
+// cannot report progress or be cancelled. May be called from a worker thread while a
 // GilYield is active.
-StepResult runStepDownsampling(const std::string &packageDir,
-                               const std::vector<double> &xyz,
-                               double step,
-                               bool cumulative);
+SubsamplingResult runSubsampling(const std::string &packageDir,
+                                 const std::vector<double> &xyz,
+                                 SubsamplingMethod method,
+                                 double size);
 
 // Releases the GIL held by the current thread for the lifetime of the object.
 class GilYield

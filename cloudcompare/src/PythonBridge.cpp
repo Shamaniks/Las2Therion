@@ -278,12 +278,12 @@ PythonBridge::ExportResult PythonBridge::runExport(const ExportRequest &request)
     return result;
 }
 
-PythonBridge::StepResult PythonBridge::runStepDownsampling(const std::string &packageDir,
-                                                           const std::vector<double> &xyz,
-                                                           double step,
-                                                           bool cumulative)
+PythonBridge::SubsamplingResult PythonBridge::runSubsampling(const std::string &packageDir,
+                                                             const std::vector<double> &xyz,
+                                                             SubsamplingMethod method,
+                                                             double size)
 {
-    StepResult result;
+    SubsamplingResult result;
     if (!interpreterReady(result.error))
         return result;
 
@@ -292,21 +292,23 @@ PythonBridge::StepResult PythonBridge::runStepDownsampling(const std::string &pa
     Ref api(bridge.p ? PyImport_ImportModule("las2therion.api") : nullptr);
     Ref inputError(api.p ? PyObject_GetAttrString(api.p, "Las2TherionError") : nullptr);
     Ref points(inputError.p ? view(xyz) : nullptr);
-    Ref bytes(points.p ? PyObject_CallMethod(bridge.p, "downsample", "OdO", points.p, step,
-                                             cumulative ? Py_True : Py_False)
+    const char *name = method == SubsamplingMethod::Voxel            ? "voxel"
+                       : method == SubsamplingMethod::CumulativeStep ? "cumulative_step"
+                                                                     : "direct_step";
+    Ref bytes(points.p ? PyObject_CallMethod(bridge.p, "subsample", "Osd", points.p, name, size)
                        : nullptr);
     char *data = nullptr;
-    Py_ssize_t size = 0;
-    if (bytes.p && PyBytes_AsStringAndSize(bytes.p, &data, &size) == 0)
+    Py_ssize_t length = 0;
+    if (bytes.p && PyBytes_AsStringAndSize(bytes.p, &data, &length) == 0)
     {
-        if (size < 0 || static_cast<size_t>(size) % sizeof(unsigned) != 0)
+        if (length < 0 || static_cast<size_t>(length) % sizeof(unsigned) != 0)
         {
             result.error = "The backend returned a malformed index buffer.";
             return result;
         }
-        result.indices.resize(static_cast<size_t>(size) / sizeof(unsigned));
+        result.indices.resize(static_cast<size_t>(length) / sizeof(unsigned));
         if (!result.indices.empty())
-            std::memcpy(result.indices.data(), data, static_cast<size_t>(size));
+            std::memcpy(result.indices.data(), data, static_cast<size_t>(length));
     }
     else if (inputError.p && PyErr_ExceptionMatches(inputError.p))
     {
