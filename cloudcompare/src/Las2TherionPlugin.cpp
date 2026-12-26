@@ -8,14 +8,61 @@
 #include <ccPointCloud.h>
 
 #include <QAction>
-#include <QInputDialog>
+#include <QCheckBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QDoubleSpinBox>
+#include <QLabel>
 #include <QMainWindow>
 #include <QSettings>
+#include <QVBoxLayout>
 
 namespace
 {
 constexpr const char *CumulativeSetting = "Las2Therion/stepDownsamplingCumulative";
+
+// Asks for the step and the distance mode. The mode is remembered when the user accepts.
+bool askStepSettings(QWidget *parent, double &step, bool &cumulative)
+{
+    QDialog dialog(parent);
+    dialog.setWindowTitle("Step Downsampling");
+
+    auto *label = new QLabel(&dialog);
+    auto *stepBox = new QDoubleSpinBox(&dialog);
+    stepBox->setDecimals(3);
+    stepBox->setRange(0.001, 1.0e6);
+    stepBox->setValue(5.0);
+    auto *cumulativeBox = new QCheckBox("Use cumulative path distance", &dialog);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+
+    auto *layout = new QVBoxLayout(&dialog);
+    layout->addWidget(label);
+    layout->addWidget(stepBox);
+    layout->addWidget(cumulativeBox);
+    layout->addWidget(buttons);
+
+    const auto describe = [label](bool path) {
+        label->setText(path ? "Step (metres):\n\nDistance travelled along the trajectory, in point order,\n"
+                              "between one retained point and the next."
+                            : "Step (metres):\n\nStraight-line distance from the last retained point\n"
+                              "to the next, following the point order.");
+    };
+    QObject::connect(cumulativeBox, &QCheckBox::toggled, &dialog, describe);
+    cumulativeBox->setChecked(QSettings().value(CumulativeSetting, true).toBool());
+    describe(cumulativeBox->isChecked()); // no signal if the value is the initial one
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    stepBox->setFocus();
+    stepBox->selectAll();
+
+    if (dialog.exec() != QDialog::Accepted)
+        return false;
+    step = stepBox->value();
+    cumulative = cumulativeBox->isChecked();
+    QSettings().setValue(CumulativeSetting, cumulative);
+    return true;
 }
+} // namespace
 
 Las2TherionPlugin::Las2TherionPlugin(QObject *parent)
     : QObject(parent)
@@ -39,16 +86,8 @@ QList<QAction *> Las2TherionPlugin::getActions()
         m_stepDownsampling = new QAction("Step Downsampling", this);
         m_stepDownsampling->setToolTip("Thin a trajectory by distance travelled, keeping its point order");
         connect(m_stepDownsampling, &QAction::triggered, this, &Las2TherionPlugin::runStepDownsampling);
-        m_cumulativeDistance = new QAction("Use cumulative path distance", this);
-        m_cumulativeDistance->setToolTip("Step Downsampling: checked measures the distance along the path, "
-                                         "unchecked the straight line from the last retained point");
-        m_cumulativeDistance->setCheckable(true);
-        m_cumulativeDistance->setChecked(QSettings().value(CumulativeSetting, true).toBool());
-        connect(m_cumulativeDistance, &QAction::toggled, this, [](bool checked) {
-            QSettings().setValue(CumulativeSetting, checked);
-        });
     }
-    return {m_export, m_stepDownsampling, m_cumulativeDistance, m_selfTest, m_setup};
+    return {m_export, m_stepDownsampling, m_selfTest, m_setup};
 }
 
 void Las2TherionPlugin::openExportDialog()
@@ -76,16 +115,9 @@ void Las2TherionPlugin::runStepDownsampling()
     if (source->size() == 0)
         return fail("The cloud has no points.");
 
-    const bool cumulative = m_cumulativeDistance->isChecked();
-    bool accepted = false;
-    const double step = QInputDialog::getDouble(
-        m_app->getMainWindow(), "Step Downsampling",
-        cumulative ? "Step (metres):\n\nDistance travelled along the trajectory, in point order,\n"
-                     "between one retained point and the next."
-                   : "Step (metres):\n\nStraight-line distance from the last retained point\n"
-                     "to the next, following the point order.",
-        5.0, 0.001, 1.0e6, 3, &accepted);
-    if (!accepted)
+    double step = 0.0;
+    bool cumulative = true;
+    if (!askStepSettings(m_app->getMainWindow(), step, cumulative))
         return;
 
     QString error;

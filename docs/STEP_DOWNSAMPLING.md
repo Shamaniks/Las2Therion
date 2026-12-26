@@ -8,7 +8,7 @@ Thins a trajectory by distance travelled, keeping its point order.
 |---|---|---|
 | Shared backend | `python/las2therion/step_downsampling.py` | Chooses which points to keep. The only implementation. |
 | CloudCompare bridge | `cloudcompare/python/las2therion_cloudcompare/bridge.py` (`downsample`), `cloudcompare/src/PythonBridge.cpp` | Passes coordinates to Python and indices back. |
-| CloudCompare frontend | `cloudcompare/src/StepDownsamplingJob.cpp`, `Las2TherionPlugin.cpp` | Selection, step dialog, new cloud, DB Tree. |
+| CloudCompare frontend | `cloudcompare/src/StepDownsamplingJob.cpp`, `Las2TherionPlugin.cpp` | Selection, settings dialog, new cloud, DB Tree. |
 
 The backend imports only NumPy and the `las2therion` package. It returns indices, so each frontend
 keeps every per-point attribute by applying them to its own data.
@@ -19,8 +19,8 @@ keeps every per-point attribute by applying them to its own data.
 the step in metres (default 5, range 0.001 to 1000000). This needs Python Runtime with NumPy and
 SciPy, as the export does. As with **Edit > Subsample**, you choose the step and get a new cloud.
 
-**Use cumulative path distance**, in the same menu, selects the mode (checked by default). It is
-remembered between sessions.
+**Use cumulative path distance**, in the same dialog, selects the mode (checked by default). The
+choice is remembered between sessions once you press OK.
 
 The selection runs in a worker thread, so the window keeps repainting and can be moved or resized.
 There is no progress bar or cancel: until the result arrives, clicks, keys and closing the window
