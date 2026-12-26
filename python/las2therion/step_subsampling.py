@@ -9,7 +9,7 @@ from .api import Cancelled, Las2TherionError
 _CHUNK = 65536
 
 
-def step_downsample(xyz, step, *, cumulative=True, progress=None) -> np.ndarray:
+def step_subsample(xyz, step, *, cumulative=True, progress=None) -> np.ndarray:
     """Return the indices of the trajectory points to keep, in increasing order.
 
     xyz: (N, 3) in travel order. The frame may have any origin. Not modified.

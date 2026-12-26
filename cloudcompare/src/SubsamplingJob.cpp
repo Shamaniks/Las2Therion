@@ -1,5 +1,4 @@
-#include "StepDownsamplingJob.h"
-#include "PythonBridge.h"
+#include "SubsamplingJob.h"
 
 #include <ccPointCloud.h>
 
@@ -58,16 +57,16 @@ public:
 };
 
 // 'xyz' is the only input, so the worker never touches CloudCompare objects.
-PythonBridge::StepResult runInWorker(const std::string &packageDir,
-                                     const std::vector<double> &xyz,
-                                     double step,
-                                     bool cumulative)
+PythonBridge::SubsamplingResult runInWorker(const std::string &packageDir,
+                                            const std::vector<double> &xyz,
+                                            PythonBridge::SubsamplingMethod method,
+                                            double size)
 {
-    PythonBridge::StepResult result;
+    PythonBridge::SubsamplingResult result;
     std::unique_ptr<QThread> worker(QThread::create([&] {
         try
         {
-            result = PythonBridge::runStepDownsampling(packageDir, xyz, step, cumulative);
+            result = PythonBridge::runSubsampling(packageDir, xyz, method, size);
         }
         catch (const std::bad_alloc &)
         {
@@ -87,12 +86,12 @@ PythonBridge::StepResult runInWorker(const std::string &packageDir,
 }
 } // namespace
 
-ccPointCloud *createStepDownsampledCloud(ccPointCloud &source,
-                                         double step,
-                                         bool cumulative,
-                                         const std::string &packageDir,
-                                         QString &error,
-                                         ccHObject *dbRoot)
+ccPointCloud *createSubsampledCloud(ccPointCloud &source,
+                                    PythonBridge::SubsamplingMethod method,
+                                    double size,
+                                    const std::string &packageDir,
+                                    QString &error,
+                                    ccHObject *dbRoot)
 {
     error.clear();
     if (source.size() == 0)
@@ -122,7 +121,7 @@ ccPointCloud *createStepDownsampledCloud(ccPointCloud &source,
             return nullptr;
         }
 
-        // Stored coordinates, with the step converted to their unit: local = (global +
+        // Stored coordinates, with the size converted to their unit: local = (global +
         // shift) * scale. Distances do not depend on the shift, and leaving coordinates
         // untouched adds no rounding.
         const unsigned count = source.size();
@@ -138,7 +137,8 @@ ccPointCloud *createStepDownsampledCloud(ccPointCloud &source,
         }
 
         const unsigned sourceID = source.getUniqueID();
-        const PythonBridge::StepResult result = runInWorker(packageDir, xyz, step * scale, cumulative);
+        const PythonBridge::SubsamplingResult result =
+            runInWorker(packageDir, xyz, method, size * scale);
 
         // Events ran meanwhile. Input was blocked, but other code could have acted.
         if (dbRoot && dbRoot->find(sourceID) != &source)
@@ -180,7 +180,9 @@ ccPointCloud *createStepDownsampledCloud(ccPointCloud &source,
         }
 
         // One arg() call, so that a '%2' inside the cloud's name is left alone.
-        output->setName(QString("%1.step_%2m").arg(source.getName(), QString::number(step)));
+        const bool voxel = method == PythonBridge::SubsamplingMethod::Voxel;
+        output->setName(QString("%1.%2_%3m")
+                            .arg(source.getName(), voxel ? "voxel" : "step", QString::number(size)));
         // partialClone copies these; a hidden or disabled input must not hide the result.
         output->setEnabled(true);
         output->setVisible(true);
