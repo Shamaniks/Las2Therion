@@ -1,0 +1,55 @@
+# Las2Therion standalone application for Windows x86_64.
+# Independent of the CloudCompare plugin build (build.yml). No release is published.
+name: Build Windows standalone
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows x86_64
+    runs-on: windows-2022
+    env:
+      PACKAGE_NAME: Las2Therion-standalone-windows-x86_64
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - name: Check out Las2Therion
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13.15"
+          architecture: x64
+
+      - name: Install pinned dependencies
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m pip install -r standalone/requirements-build.txt
+          python -m pip install --no-deps ./python
+
+      - name: Tests
+        run: python -m pytest -q -p no:cacheprovider standalone/tests
+
+      - name: Build
+        run: python standalone/build.py
+
+      - name: Verify the package
+        run: python standalone/tests/smoke_package.py dist/las2therion
+
+      - name: Archive
+        shell: pwsh
+        run: Compress-Archive -Path dist/las2therion -DestinationPath "dist/$env:PACKAGE_NAME.zip"
+
+      - name: Upload archive
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ${{ env.PACKAGE_NAME }}
+          path: dist/${{ env.PACKAGE_NAME }}.zip
+          if-no-files-found: error

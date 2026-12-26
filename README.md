@@ -5,6 +5,8 @@ A CloudCompare plugin that turns a measurement point cloud and its trajectory in
 [heetei-recon](https://github.com/Shamaniks/heetei-recon). Deviations and limitations are
 listed in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
+A [standalone application](standalone/README.md) offers the same export without CloudCompare.
+
 ## Requirements
 - CloudCompare built from source (Qt 6), with the LAS plugin.
 - [CloudCompare-PythonRuntime](https://github.com/tmontaigu/CloudCompare-PythonRuntime) on Linux,
@@ -127,6 +129,7 @@ Linux only. Windows and macOS are untested.
 |---|---|
 | `python/` | `las2therion`, the backend: NumPy arrays in, Therion file out. No GUI or CloudCompare code |
 | `cloudcompare/` | plugin C++ code, its Python glue (`las2therion_cloudcompare`) and environment setup |
+| `standalone/` | Tkinter application, its LAS reading, YAML configuration and packaging |
 | `CMakeLists.txt`, `Las2Therion.qrc`, `info.json` | must stay at the root for CloudCompare's `AddPlugin` |
 
 Another frontend installs the backend with `pip install ./python`, then:
