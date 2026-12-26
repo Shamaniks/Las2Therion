@@ -29,12 +29,14 @@ target_sources(${PROJECT_NAME} PRIVATE
   cloudcompare/include/Las2TherionPlugin.h
   cloudcompare/include/PythonBridge.h
   cloudcompare/include/SetupDialog.h
+  cloudcompare/include/StepDownsamplingJob.h
   cloudcompare/src/CloudData.cpp
   cloudcompare/src/ExportDialog.cpp
   cloudcompare/src/ExportJob.cpp
   cloudcompare/src/Las2TherionPlugin.cpp
   cloudcompare/src/PythonBridge.cpp
-  cloudcompare/src/SetupDialog.cpp)
+  cloudcompare/src/SetupDialog.cpp
+  cloudcompare/src/StepDownsamplingJob.cpp)
 target_include_directories(${PROJECT_NAME} PRIVATE cloudcompare/include ${LAS2THERION_PYTHON_INCLUDE_DIR})
 target_link_libraries(${PROJECT_NAME} ${LAS2THERION_PYTHON_LIBRARY} ${CMAKE_DL_LIBS})
 set(LAS2THERION_PACKAGE_DIR "${CMAKE_BINARY_DIR}/Las2Therion-package")

@@ -18,12 +18,13 @@ class Block:
 
 sys.meta_path.insert(0, Block())
 import numpy as np
-from las2therion import build_survey
+from las2therion import build_survey, step_downsample
 
 y = np.arange(5.0)
 track = np.c_[0 * y, y, 0 * y]
 t = (100 + y) * 1e9
 assert build_survey(track + [1, 0, 0], t, track, t, survey_name="t", output_path="t.th")["legs"] == 4
+assert step_downsample(track, 2).tolist() == [0, 2, 4]
 """
 
 

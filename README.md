@@ -44,8 +44,9 @@ can be copied as it is into a plugins folder. The Python package is looked up in
 
 ## Use
 1. In CloudCompare, load the measurement cloud and the trajectory (keep **Gps Time** ticked in the
-   LAS dialog) and do all preprocessing there, for example **Edit > Subsample** on both. Las2Therion
-   uses the points exactly as they are: it does not subsample, voxelize or thin anything.
+   LAS dialog) and do the preprocessing there: **Edit > Subsample** for the measurement cloud,
+   [Step Downsampling](docs/STEP_DOWNSAMPLING.md) (in the Las2Therion menu) for the trajectory.
+   The export uses the points exactly as they are: it does not thin anything.
    If CloudCompare offers a global shift, accept it.
 2. **Plugins > Las2Therion > export survey** (also on the toolbar).
 3. Choose the measurement cloud and the trajectory. If exactly two clouds are selected or loaded,
@@ -54,7 +55,7 @@ can be copied as it is into a plugins folder. The Python package is looked up in
 
 **Every trajectory point becomes a station**, in stored order, and consecutive points form the
 legs. A trajectory with thousands of points produces a large survey and may take longer to
-process. Reduce it in CloudCompare beforehand if needed.
+process. Reduce it beforehand with [Step Downsampling](docs/STEP_DOWNSAMPLING.md) if needed.
 
 | Input | Meaning |
 |---|---|
@@ -98,6 +99,7 @@ Array-level API, usable without CloudCompare:
     powershell -ExecutionPolicy Bypass -File tests\test_setup.ps1    # setup script; needs Python 3.13
     powershell -ExecutionPolicy Bypass -File tests\test_install.ps1  # install logic, with a mock installer
 
+`cloudcompare/tests/step_downsampling_test.cpp` checks Step Downsampling against the CloudCompare libraries.
 `cloudcompare/tests/bridge_harness.cpp` checks the interpreter/GIL handling without CloudCompare.
 To check a result: `therion` with a `thconfig` containing `source <file>.th` and
 `export database -o db.sql`.

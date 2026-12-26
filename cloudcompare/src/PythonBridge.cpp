@@ -4,6 +4,7 @@
 
 #include "PythonBridge.h"
 
+#include <cstring>
 #include <memory>
 
 #ifdef _WIN32
@@ -267,6 +268,47 @@ PythonBridge::ExportResult PythonBridge::runExport(const ExportRequest &request)
         result.cancelled = true;
     }
     else if ((inputError.p && PyErr_ExceptionMatches(inputError.p)) || PyErr_ExceptionMatches(PyExc_OSError))
+    {
+        result.error = takeMessage();
+    }
+    else
+    {
+        result.error = takeError();
+    }
+    return result;
+}
+
+PythonBridge::StepResult PythonBridge::runStepDownsampling(const std::string &packageDir,
+                                                           const std::vector<double> &xyz,
+                                                           double step,
+                                                           bool cumulative)
+{
+    StepResult result;
+    if (!interpreterReady(result.error))
+        return result;
+
+    Gil gil;
+    Ref bridge(importModule(packageDir, "las2therion_cloudcompare.bridge"));
+    Ref api(bridge.p ? PyImport_ImportModule("las2therion.api") : nullptr);
+    Ref inputError(api.p ? PyObject_GetAttrString(api.p, "Las2TherionError") : nullptr);
+    Ref points(inputError.p ? view(xyz) : nullptr);
+    Ref bytes(points.p ? PyObject_CallMethod(bridge.p, "downsample", "OdO", points.p, step,
+                                             cumulative ? Py_True : Py_False)
+                       : nullptr);
+    char *data = nullptr;
+    Py_ssize_t size = 0;
+    if (bytes.p && PyBytes_AsStringAndSize(bytes.p, &data, &size) == 0)
+    {
+        if (size < 0 || static_cast<size_t>(size) % sizeof(unsigned) != 0)
+        {
+            result.error = "The backend returned a malformed index buffer.";
+            return result;
+        }
+        result.indices.resize(static_cast<size_t>(size) / sizeof(unsigned));
+        if (!result.indices.empty())
+            std::memcpy(result.indices.data(), data, static_cast<size_t>(size));
+    }
+    else if (inputError.p && PyErr_ExceptionMatches(inputError.p))
     {
         result.error = takeMessage();
     }

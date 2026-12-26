@@ -150,7 +150,8 @@ Source behaviour refers to heetei-recon `808d75e`. "Sprint 2" marks corrections 
 - **Location:** `api.py:build_survey`, `therion.py:process_cloud_to_therion`
 - **Behaviour:** The plugin no longer thins the trajectory (the old `spatial_step_downsampling` step was removed). A 179,080-point trajectory would give 179,080 stations and 179,079 legs.
 - **Changed in migration:** Yes (removal requested).
-- **Reason:** Preprocessing now belongs to CloudCompare.
+- **Reason:** Preprocessing is a separate step before the export; see the Step Downsampling
+  tool ([docs/STEP_DOWNSAMPLING.md](docs/STEP_DOWNSAMPLING.md)).
 - **Verification:** With a trajectory thinned beforehand, the output equals the old pipeline's with the same stations. Not run on an unthinned trajectory.
 - **Planned sprint:** -
 
