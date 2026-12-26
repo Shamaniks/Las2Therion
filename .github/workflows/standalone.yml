@@ -43,13 +43,9 @@ jobs:
       - name: Verify the package
         run: python standalone/tests/smoke_package.py dist/las2therion
 
-      - name: Archive
-        shell: pwsh
-        run: Compress-Archive -Path dist/las2therion -DestinationPath "dist/$env:PACKAGE_NAME.zip"
-
       - name: Upload archive
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ env.PACKAGE_NAME }}
-          path: dist/${{ env.PACKAGE_NAME }}.zip
+          path: dist/las2therion
           if-no-files-found: error
