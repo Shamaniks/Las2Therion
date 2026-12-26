@@ -25,38 +25,64 @@ constexpr const char *CumulativeSetting = "Las2Therion/stepDownsamplingCumulativ
 bool askStepSettings(QWidget *parent, double &step, bool &cumulative)
 {
     QDialog dialog(parent);
-    dialog.setWindowTitle("Step Downsampling");
+    dialog.setWindowTitle("Step Subsampling");
 
-    auto *label = new QLabel(&dialog);
+    auto *stepLabel = new QLabel("Step (metres):", &dialog);
     auto *stepBox = new QDoubleSpinBox(&dialog);
     stepBox->setDecimals(3);
     stepBox->setRange(0.001, 1.0e6);
     stepBox->setValue(5.0);
+
     auto *cumulativeBox = new QCheckBox("Use cumulative path distance", &dialog);
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+
+    auto *description = new QLabel(&dialog);
+    description->setWordWrap(true);
+
+    auto *buttons = new QDialogButtonBox(
+        QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
 
     auto *layout = new QVBoxLayout(&dialog);
-    layout->addWidget(label);
-    layout->addWidget(stepBox);
-    layout->addWidget(cumulativeBox);
+
+    // Step label and spinbox in one horizontal row.
+    auto *stepLayout = new QHBoxLayout;
+    stepLayout->addWidget(stepLabel);
+    stepLayout->addWidget(stepBox);
+    stepLayout->addStretch();
+
+    // Distance mode and its explanation.
+    auto *methodLayout = new QVBoxLayout;
+    methodLayout->addWidget(cumulativeBox);
+    methodLayout->addWidget(description);
+
+    layout->addLayout(stepLayout);
+    layout->addLayout(methodLayout);
     layout->addWidget(buttons);
 
-    const auto describe = [label](bool path) {
-        label->setText(path ? "Step (metres):\n\nDistance travelled along the trajectory, in point order,\n"
-                              "between one retained point and the next."
-                            : "Step (metres):\n\nStraight-line distance from the last retained point\n"
-                              "to the next, following the point order.");
+    const auto describe = [description](bool path) {
+        description->setText(
+            path ? "Measure the step along the trajectory, following "
+                   "its point order, between retained points."
+                 : "Measure the straight-line distance from the last "
+                   "retained point to the next, following point order.");
     };
+
     QObject::connect(cumulativeBox, &QCheckBox::toggled, &dialog, describe);
-    cumulativeBox->setChecked(QSettings().value(CumulativeSetting, true).toBool());
-    describe(cumulativeBox->isChecked()); // no signal if the value is the initial one
-    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    cumulativeBox->setChecked(
+        QSettings().value(CumulativeSetting, true).toBool());
+    describe(cumulativeBox->isChecked());
+
+    QObject::connect(buttons, &QDialogButtonBox::accepted,
+                     &dialog, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected,
+                     &dialog, &QDialog::reject);
+
     stepBox->setFocus();
     stepBox->selectAll();
 
     if (dialog.exec() != QDialog::Accepted)
         return false;
+
     step = stepBox->value();
     cumulative = cumulativeBox->isChecked();
     QSettings().setValue(CumulativeSetting, cumulative);
@@ -74,18 +100,18 @@ QList<QAction *> Las2TherionPlugin::getActions()
 {
     if (!m_export)
     {
-        m_export = new QAction("Las2Therion: export survey...", this);
+        m_export = new QAction("Export to Therion survey", this);
         m_export->setToolTip("Create a Therion survey from a point cloud and its trajectory");
         connect(m_export, &QAction::triggered, this, &Las2TherionPlugin::openExportDialog);
-        m_selfTest = new QAction("Las2Therion: Python self-test", this);
-        m_selfTest->setToolTip("Check the connection to Python Runtime");
-        connect(m_selfTest, &QAction::triggered, this, &Las2TherionPlugin::runSelfTest);
-        m_setup = new QAction("Las2Therion: Setup Python Environment...", this);
-        m_setup->setToolTip("Install what Las2Therion needs to run, without using the command line");
-        connect(m_setup, &QAction::triggered, this, &Las2TherionPlugin::openSetupDialog);
         m_stepDownsampling = new QAction("Step Downsampling", this);
         m_stepDownsampling->setToolTip("Thin a trajectory by distance travelled, keeping its point order");
         connect(m_stepDownsampling, &QAction::triggered, this, &Las2TherionPlugin::runStepDownsampling);
+        m_setup = new QAction("Setup Python Environment", this);
+        m_setup->setToolTip("Install what Las2Therion needs to run, without using the command line");
+        connect(m_setup, &QAction::triggered, this, &Las2TherionPlugin::openSetupDialog);
+        m_selfTest = new QAction("Python self-test", this);
+        m_selfTest->setToolTip("Check the connection to Python Runtime");
+        connect(m_selfTest, &QAction::triggered, this, &Las2TherionPlugin::runSelfTest);
     }
     return {m_export, m_stepDownsampling, m_selfTest, m_setup};
 }
