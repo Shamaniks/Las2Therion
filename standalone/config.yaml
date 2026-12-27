@@ -1,0 +1,14 @@
+# Loaded when the application starts. Relative paths start at this file's folder
+# (in the packaged application: the folder of the executable).
+pipeline:
+  downsampling: true      # false: skip voxel subsampling
+ingestion:
+  mode: single_file
+  cloud_path: null
+  track_path: null
+downsampling:
+  voxel_size: 0.1         # metres
+therion:
+  step_meters: 5.0
+  cumulative_step: false  # true: distance along the path; false: straight line
+  survey_name: survey

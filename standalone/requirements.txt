@@ -1,0 +1,5 @@
+numpy==2.5.5
+scipy==1.18.1
+laspy==2.7.0
+lazrs==0.8.2
+PyYAML==6.0.3
