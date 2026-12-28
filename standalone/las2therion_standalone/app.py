@@ -52,18 +52,25 @@ class App:
         self.root.columnconfigure(0, weight=1)
         self.root.rowconfigure(3, weight=1)
 
-        files = ttk.LabelFrame(self.root, text="Files", padding=8)
-        files.grid(row=0, column=0, sticky="ew", padx=10, pady=(10, 4))
-        files.columnconfigure(1, weight=1)
-        self._file_row(files, 0, "Measurement cloud", self.vars["cloud"], lambda: self._browse("cloud"))
-        self._file_row(files, 1, "Trajectory", self.vars["track"], lambda: self._browse("track"))
-        self._file_row(files, 2, "Output .th file", self.output, self._choose_output,
+        files_input = ttk.LabelFrame(self.root, text="Input", padding=8)
+        files_input.grid(row=0, column=0, sticky="ew", padx=10, pady=(10, 4))
+        files_input.columnconfigure(1, weight=1)
+        self._file_row(files_input, 0, "Measurement cloud", self.vars["cloud"], lambda: self._browse("cloud"))
+        self._file_row(files_input, 1, "Trajectory", self.vars["track"], lambda: self._browse("track"))
+
+        files_output = ttk.LabelFrame(self.root, text="Output", padding=8)
+        files_output.grid(row=1, column=0, sticky="ew", padx=10, pady=(10, 4))
+        files_output.columnconfigure(1, weight=1)
+        ttk.Label(files_output, text="Survey name", width=20).grid(row=0, column=0, sticky="w", pady=2)
+        ttk.Entry(files_output, textvariable=self.vars["survey"], width=30).grid(
+            row=0, column=1, sticky="w", pady=2)
+        self._file_row(files_output, 1, "Output .th file", self.output, self._choose_output,
                        button="Save as…", state="readonly")
 
         processing = ttk.LabelFrame(self.root, text="Processing", padding=8)
-        processing.grid(row=1, column=0, sticky="ew", padx=10, pady=4)
+        processing.grid(row=2, column=0, sticky="ew", padx=10, pady=4)
         for row, (name, label) in enumerate(
-            (("voxel", "Voxel size, m"), ("step", "Step, m"), ("survey", "Survey name"))
+            (("voxel", "Voxel size, m"), ("step", "Step, m"),)
         ):
             ttk.Label(processing, text=label, width=20).grid(row=row, column=0, sticky="w", pady=2)
             ttk.Entry(processing, textvariable=self.vars[name], width=30).grid(
@@ -77,7 +84,6 @@ class App:
         for text, command in (
             ("Load…", self.load_dialog),
             ("Save Config…", self.save_config),
-            ("Save Parameters…", self.save_parameters),
         ):
             ttk.Button(actions, text=text, command=command).pack(side="left", padx=(0, 6))
         style = ttk.Style(self.root)
@@ -236,9 +242,6 @@ class App:
 
     def save_config(self) -> bool:
         return self._save("Save Config", "config.yaml", lambda cfg: cfg)
-
-    def save_parameters(self) -> bool:
-        return self._save("Save Parameters", "parameters.yaml", config.without_inputs)
 
     def _save(self, title, filename, select) -> bool:
         try:
